@@ -6,7 +6,11 @@ const DOMAIN = 0x0000;
 
 export default class EntryAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
-    this.context.getApplicationContext().setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT);
+    try {
+      this.context.getApplicationContext().setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT);
+    } catch (error) {
+      hilog.warn(DOMAIN, 'BieCuoCuo', 'setColorMode failed: %{public}s', JSON.stringify(error));
+    }
     hilog.info(DOMAIN, 'BieCuoCuo', '%{public}s', 'Ability onCreate');
   }
 
