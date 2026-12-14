@@ -1,0 +1,138 @@
+import { http } from '@kit.NetworkKit';
+import { IntentResult } from '../model/Medication';
+
+const DEEPSEEK_URL: string = 'https://api.deepseek.com/chat/completions';
+const DEEPSEEK_MODEL: string = 'deepseek-flash';
+
+class ApiMessage {
+  role: string;
+  content: string;
+
+  constructor(role: string, content: string) {
+    this.role = role;
+    this.content = content;
+  }
+}
+
+class ResponseFormatPayload {
+  type: string = 'json_object';
+}
+
+class ChatRequestBody {
+  model: string = DEEPSEEK_MODEL;
+  messages: ApiMessage[];
+  stream: boolean = false;
+  temperature: number = 0;
+  max_tokens: number = 420;
+  response_format: ResponseFormatPayload = new ResponseFormatPayload();
+
+  constructor(messages: ApiMessage[]) {
+    this.messages = messages;
+  }
+}
+
+interface ResponseMessage {
+  role: string;
+  content: string;
+}
+
+interface ResponseChoice {
+  message: ResponseMessage;
+  finish_reason: string;
+}
+
+interface ResponseBody {
+  choices: ResponseChoice[];
+}
+
+interface IntentPayload {
+  intent?: string;
+  drug_name?: string;
+  drug_names?: string[];
+  dose?: string;
+  frequency?: string;
+  time_of_day?: string;
+  meal_timing?: string;
+}
+
+export class DeepSeekService {
+  private static cache: Map<string, IntentResult> = new Map<string, IntentResult>();
+
+  static async parseIntent(text: string, apiKey: string, currentMedNames: string[]): Promise<IntentResult> {
+    const key: string = apiKey.trim();
+    if (key.length === 0) {
+      throw new Error('NO_API_KEY');
+    }
+
+    const safeText: string = text.trim().slice(0, 500);
+    const cacheKey: string = safeText + '|' + currentMedNames.join(',');
+    const cached: IntentResult | undefined = DeepSeekService.cache.get(cacheKey);
+    if (cached !== undefined) {
+      return cached;
+    }
+
+    const systemPrompt: string =
+      '你是“别吃错”用药核对应用的意图解析器。只输出 JSON，不要输出解释、诊断或用药建议。' +
+      '可识别的演示药：阿托伐他汀钙片、阿司匹林肠溶片、苯磺酸氨氯地平片、感冒灵颗粒、泰诺（酚麻美敏片）。' +
+      '用户可能想加一种药，或询问两种药能否一起服用。' +
+      '请输出：{"intent":"add_medication或ask_combination或unknown","drug_name":"规范药名","drug_names":["规范药名"],' +
+      '"dose":"如 1 片、2 片、半片","frequency":"如 每天 1 次","time_of_day":"早上/中午/下午/晚上/睡前/空",' +
+      '"meal_timing":"饭前/饭后/随餐/未特别交代/空"}。' +
+      '用户没说或不确定的字段必须留空，不要猜测。询问两种药同服时，intent 必须是 ask_combination。';
+
+    const userPrompt: string = '当前药单：' + (currentMedNames.length > 0 ? currentMedNames.join('、') : '无') +
+      '\n用户原话：' + safeText;
+    const body: ChatRequestBody = new ChatRequestBody([
+      new ApiMessage('system', systemPrompt),
+      new ApiMessage('user', userPrompt)
+    ]);
+
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + key
+    };
+    const requestOptions: http.HttpRequestOptions = {
+      method: http.RequestMethod.POST,
+      header: headers,
+      extraData: JSON.stringify(body),
+      expectDataType: http.HttpDataType.STRING,
+      connectTimeout: 8000,
+      readTimeout: 16000,
+      usingCache: false
+    };
+
+    const httpRequest: http.HttpRequest = http.createHttp();
+    try {
+      const response: http.HttpResponse = await httpRequest.request(DEEPSEEK_URL, requestOptions);
+      if (response.responseCode !== 200) {
+        throw new Error('HTTP_' + response.responseCode.toString());
+      }
+      const raw: string = response.result as string;
+      const completion: ResponseBody = JSON.parse(raw) as ResponseBody;
+      if (completion.choices.length === 0) {
+        throw new Error('EMPTY_CHOICE');
+      }
+      const content: string = completion.choices[0].message.content.trim();
+      if (content.length === 0) {
+        throw new Error('EMPTY_CONTENT');
+      }
+      const payload: IntentPayload = JSON.parse(content) as IntentPayload;
+      const result: IntentResult = DeepSeekService.fromPayload(payload);
+      DeepSeekService.cache.set(cacheKey, result);
+      return result;
+    } finally {
+      httpRequest.destroy();
+    }
+  }
+
+  private static fromPayload(payload: IntentPayload): IntentResult {
+    const intent: string = payload.intent === undefined ? 'unknown' : payload.intent.trim();
+    const drugName: string = payload.drug_name === undefined ? '' : payload.drug_name.trim();
+    const names: string[] = payload.drug_names === undefined ? [] : payload.drug_names;
+    const dose: string = payload.dose === undefined ? '' : payload.dose.trim();
+    const frequency: string = payload.frequency === undefined ? '' : payload.frequency.trim();
+    const timeOfDay: string = payload.time_of_day === undefined ? '' : payload.time_of_day.trim();
+    const mealTiming: string = payload.meal_timing === undefined ? '' : payload.meal_timing.trim();
+    return new IntentResult(intent, drugName, names, dose, frequency, timeOfDay, mealTiming);
+  }
+}
