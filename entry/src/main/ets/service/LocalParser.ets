@@ -26,6 +26,15 @@ export class LocalParser {
 
     const guide: MedicationGuide | null = DrugGuideRepository.findByText(normalized);
     if (guide === null) {
+      const guessedName: string = LocalParser.guessDrugName(normalized);
+      if (guessedName.length > 0) {
+        const dose: string = LocalParser.extractDose(normalized);
+        const frequency: string = LocalParser.extractFrequency(normalized);
+        const timeOfDay: string = LocalParser.extractTimeOfDay(normalized);
+        const mealTiming: string = LocalParser.extractMealTiming(normalized);
+        return new IntentResult('add_medication', guessedName, [guessedName], dose, frequency,
+          timeOfDay, mealTiming);
+      }
       return new IntentResult('unknown', '', [], '', '', '', '');
     }
 
@@ -127,6 +136,13 @@ export class LocalParser {
       return '未特别交代';
     }
     return '';
+  }
+
+  static guessDrugName(text: string): string {
+    const normalized: string = text.replace(/\s+/g, '');
+    const match: RegExpMatchArray | null = normalized.match(
+      /^([A-Za-z0-9一-龥]+?(?:颗粒|胶囊|口服液|混悬液|缓释片|肠溶片|片|散|丸|糖浆|滴剂|喷雾剂|软膏|贴剂|膏))/);
+    return match === null ? '' : match[1];
   }
 
   private static numberValue(value: string): string {

@@ -21,6 +21,12 @@ interface RawMedication {
   timing?: string;
   source?: string;
   custom?: boolean;
+  allowedDoses?: string[];
+  allowedFrequencies?: string[];
+  usualDose?: string;
+  usualFrequency?: string;
+  timingNote?: string;
+  aiReference?: boolean;
   slots?: RawDoseSlot[];
   // 兼容旧版单时间点数据
   time?: string;
@@ -67,7 +73,7 @@ export class StorageService {
             raw.reminderId === undefined ? -1 : raw.reminderId
           ));
         }
-        meds.push(new Medication(
+        const med: Medication = new Medication(
           raw.id === undefined ? ('med-' + i.toString()) : raw.id,
           raw.name === undefined ? '' : raw.name,
           raw.shortName === undefined ? '' : raw.shortName,
@@ -77,7 +83,14 @@ export class StorageService {
           raw.source === undefined ? '说明书核对' : raw.source,
           raw.custom === true,
           slots
-        ));
+        );
+        med.allowedDoses = raw.allowedDoses === undefined ? [] : raw.allowedDoses;
+        med.allowedFrequencies = raw.allowedFrequencies === undefined ? [] : raw.allowedFrequencies;
+        med.usualDose = raw.usualDose === undefined ? '' : raw.usualDose;
+        med.usualFrequency = raw.usualFrequency === undefined ? '' : raw.usualFrequency;
+        med.timingNote = raw.timingNote === undefined ? '' : raw.timingNote;
+        med.aiReference = raw.aiReference === true;
+        meds.push(med);
       }
       const questions: string[] = parsed.questions === undefined ? [] : parsed.questions;
       const apiKey: string = parsed.apiKey === undefined ? '' : parsed.apiKey;

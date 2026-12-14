@@ -1,4 +1,6 @@
-import { AgentReply, DraftMedication, IntentResult, Medication } from '../model/Medication';
+import {
+  AgentReply, DraftMedication, IntentResult, Medication, MedicationProfile
+} from '../model/Medication';
 import { DrugGuideRepository, MedicationGuide } from '../data/DrugGuide';
 import { DeepSeekService } from './DeepSeekService';
 import { LocalParser } from './LocalParser';
@@ -28,19 +30,18 @@ export class AgentService {
     } else {
       intent = LocalParser.parse(text);
     }
-    return AgentService.runIntent(intent, text, meds, mode);
+    return await AgentService.runIntent(intent, text, meds, mode, apiKey);
   }
 
   static chooseGuide(draft: DraftMedication, meds: Medication[], mode: string): AgentReply {
-    const guide: MedicationGuide | null = DrugGuideRepository.findByKey(draft.guideKey);
-    if (guide === null) {
-      return AgentService.textReply('这个药不在演示说明书库里，我先不自动改用法。请拿药盒或处方问医生、药师。', mode);
+    if (draft.usualDose.length === 0) {
+      return AgentService.textReply('这个药暂时没有可核对的参考用法，请拿药盒说明书或问医生、药师。', mode);
     }
     const safe: DraftMedication = draft.clone();
-    safe.dose = guide.usualDose;
-    safe.frequency = guide.usualFrequency;
+    safe.dose = safe.usualDose;
+    safe.frequency = safe.usualFrequency;
     safe.custom = false;
-    safe.source = '说明书核对';
+    safe.source = safe.aiReference ? 'AI参考·待核对' : '说明书核对';
     return AgentService.advance(safe, meds, mode);
   }
 
@@ -88,7 +89,8 @@ export class AgentService {
     return AgentService.advance(next, meds, mode);
   }
 
-  private static runIntent(intent: IntentResult, text: string, meds: Medication[], mode: string): AgentReply {
+  private static async runIntent(intent: IntentResult, text: string, meds: Medication[],
+                                 mode: string, apiKey: string): Promise<AgentReply> {
     if (intent.intent === 'ask_combination') {
       const guides: MedicationGuide[] = AgentService.resolveGuides(intent, text);
       if (guides.length < 2) {
@@ -122,44 +124,69 @@ export class AgentService {
     if (intent.intent !== 'add_medication') {
       return AgentService.textReply(
         '我还没听清要加什么药。您可以直接说：“阿托伐他汀，晚上一片”，' +
-          '“999 感冒灵，一天三次”，或者问：“感冒灵和泰诺能一起吃吗？”',
+          '“999 感冒灵，一天三次”“小柴胡颗粒”，或者问：“感冒灵和泰诺能一起吃吗？”',
         mode);
     }
+
+    const statedDose: string = AgentService.normalizeOrRaw(intent.dose, true);
+    const statedFrequency: string = AgentService.normalizeOrRaw(intent.frequency, false);
+    const statedPeriods: string[] = LocalParser.parsePeriods(intent.timeOfDay);
+    const statedMeal: string = AgentService.normalizeMeal(intent.mealTiming);
 
     const guide: MedicationGuide | null = DrugGuideRepository.findByText(intent.drugName);
     const fallbackGuide: MedicationGuide | null = guide === null ? DrugGuideRepository.findByText(text) : guide;
-    if (fallbackGuide === null) {
-      return AgentService.textReply(
-        '这个药不在演示说明书库里，我不能替你判断用法。请以药盒说明书和医生处方为准，' +
-          '拿不准时咨询医生或药师。',
-        mode);
+    let draft: DraftMedication | null = null;
+
+    if (fallbackGuide !== null) {
+      draft = new DraftMedication(
+        fallbackGuide.key,
+        fallbackGuide.name,
+        fallbackGuide.shortName,
+        statedDose,
+        statedFrequency,
+        statedPeriods,
+        statedMeal,
+        false,
+        '说明书核对'
+      );
+      draft.allowedDoses = fallbackGuide.allowedDoses.slice();
+      draft.allowedFrequencies = fallbackGuide.allowedFrequencies.slice();
+      draft.usualDose = fallbackGuide.usualDose;
+      draft.usualFrequency = fallbackGuide.usualFrequency;
+      draft.timingNote = fallbackGuide.timingNote;
+      draft.aiReference = false;
+    } else {
+      if (mode !== 'online' || apiKey.trim().length === 0) {
+        return AgentService.textReply(
+          '这个药不在内置的演示说明书库里。现在没有可用的在线 AI，所以我不能替你判断用法；' +
+            '配置 DeepSeek Key 并联网后，我可以调用 Agent 帮你查询整理更多药名，但仍需你对照药盒确认。',
+          mode);
+      }
+      const guessedName: string = AgentService.resolveUnknownName(intent, text);
+      if (guessedName.length === 0) {
+        return AgentService.textReply('这个药名我还没听清，可以再说一次完整药名吗？例如“小柴胡颗粒”。', mode);
+      }
+      try {
+        const profile: MedicationProfile =
+          await DeepSeekService.buildDrugProfile(guessedName, text, apiKey);
+        draft = AgentService.draftFromProfile(profile, statedDose, statedFrequency, statedPeriods, statedMeal);
+      } catch (error) {
+        return AgentService.textReply(
+          '这个药不在内置演示库，在线 AI 暂时也没能整理出可靠的参考信息。' +
+            '请核对药名后再试，或直接以药盒说明书和医生医嘱为准。',
+          mode);
+      }
     }
 
     for (let i = 0; i < meds.length; i++) {
-      if (meds[i].id === fallbackGuide.key) {
+      if (meds[i].id === draft.guideKey || meds[i].name === draft.name) {
         const summary: string = meds[i].name + '：' + AgentService.scheduleSummary(meds[i]) +
           '，每次 ' + meds[i].dose + '，' + meds[i].timing + '，' + meds[i].frequency + '。';
         return new AgentReply('already',
           '这个药您已经在药单里了，不用重复加。' + summary,
-          mode, '', null, fallbackGuide.name, fallbackGuide.usualDose,
-          fallbackGuide.usualFrequency, fallbackGuide.timingNote, '');
+          mode, '', null, draft.name, draft.usualDose, draft.usualFrequency, draft.timingNote, '');
       }
     }
-
-    const dose: string = AgentService.normalizeOrRaw(intent.dose, true);
-    const frequency: string = AgentService.normalizeOrRaw(intent.frequency, false);
-    const periods: string[] = LocalParser.parsePeriods(intent.timeOfDay);
-    const draft: DraftMedication = new DraftMedication(
-      fallbackGuide.key,
-      fallbackGuide.name,
-      fallbackGuide.shortName,
-      dose,
-      frequency,
-      periods,
-      AgentService.normalizeMeal(intent.mealTiming),
-      false,
-      '说明书核对'
-    );
 
     if (AgentService.hasMismatch(draft)) {
       return AgentService.mismatchReply(draft, meds, mode);
@@ -167,22 +194,90 @@ export class AgentService {
     return AgentService.advance(draft, meds, mode);
   }
 
-  private static advance(draft: DraftMedication, meds: Medication[], mode: string): AgentReply {
-    const guide: MedicationGuide | null = DrugGuideRepository.findByKey(draft.guideKey);
-    if (guide === null) {
-      return AgentService.textReply('这个药不在演示说明书库里，我先不自动记用法。请核对药盒或咨询医生、药师。', mode);
-    }
+  private static draftFromProfile(profile: MedicationProfile, statedDose: string, statedFrequency: string,
+                                  statedPeriods: string[], statedMeal: string): DraftMedication {
+    const allowedDoses: string[] = AgentService.normalizeDoseList(profile.allowedDoses, profile.usualDose);
+    const allowedFrequencies: string[] =
+      AgentService.normalizeFrequencyList(profile.allowedFrequencies, profile.usualFrequency);
+    const usualDose: string = allowedDoses.length > 0 ? allowedDoses[0] : LocalParser.normalizeDose(profile.usualDose);
+    const usualFrequency: string = allowedFrequencies.length > 0 ? allowedFrequencies[0] :
+      LocalParser.normalizeFrequency(profile.usualFrequency);
+    const key: string = 'ai-' + profile.name.replace(/\s+/g, '');
+    const draft: DraftMedication = new DraftMedication(
+      key,
+      profile.name,
+      profile.shortName,
+      statedDose,
+      statedFrequency,
+      statedPeriods,
+      statedMeal,
+      false,
+      'AI参考·待核对'
+    );
+    draft.allowedDoses = allowedDoses;
+    draft.allowedFrequencies = allowedFrequencies;
+    draft.usualDose = usualDose;
+    draft.usualFrequency = usualFrequency;
+    draft.timingNote = profile.timingNote;
+    draft.aiReference = true;
+    return draft;
+  }
 
+  private static normalizeDoseList(values: string[], usual: string): string[] {
+    const result: string[] = [];
+    for (let i = 0; i < values.length; i++) {
+      const normalized: string = LocalParser.normalizeDose(values[i]);
+      const candidate: string = normalized.length > 0 ? normalized : values[i].trim();
+      if (candidate.length > 0 && !result.includes(candidate)) {
+        result.push(candidate);
+      }
+    }
+    const usualNorm: string = LocalParser.normalizeDose(usual);
+    if (result.length === 0 && usualNorm.length > 0) {
+      result.push(usualNorm);
+    }
+    return result;
+  }
+
+  private static normalizeFrequencyList(values: string[], usual: string): string[] {
+    const result: string[] = [];
+    for (let i = 0; i < values.length; i++) {
+      const normalized: string = LocalParser.normalizeFrequency(values[i]);
+      if (normalized.length > 0 && !result.includes(normalized)) {
+        result.push(normalized);
+      }
+    }
+    const usualNorm: string = LocalParser.normalizeFrequency(usual);
+    if (result.length === 0 && usualNorm.length > 0) {
+      result.push(usualNorm);
+    }
+    return result;
+  }
+
+  private static resolveUnknownName(intent: IntentResult, text: string): string {
+    if (intent.drugName.trim().length > 0) {
+      return intent.drugName.trim();
+    }
+    const match: RegExpMatchArray | null = text.replace(/\s+/g, '')
+      .match(/^([A-Za-z0-9一-龥]+?(?:颗粒|胶囊|口服液|混悬液|缓释片|肠溶片|片|散|丸|糖浆|滴剂|喷雾剂|软膏|贴剂|膏))/);
+    return match === null ? '' : match[1];
+  }
+
+  private static advance(draft: DraftMedication, meds: Medication[], mode: string): AgentReply {
+    if (draft.usualDose.length === 0) {
+      return AgentService.textReply('这个药暂时没有可靠的参考用法，请核对药盒说明书或咨询医生、药师。', mode);
+    }
+    const refPrefix: string = draft.aiReference ? '这个药不在内置演示库，我先按 AI 参考信息帮你整理（请以药盒说明书为准）。' : '';
     if (draft.dose.length === 0) {
       return new AgentReply('askField',
-        '好，药名我记住了。您一次吃多少？可以是半片、1 片、1 袋、1 粒、1 支，' +
+        refPrefix + '您一次吃多少？可以是半片、1 片、1 袋、1 粒、1 支，' +
           '或者按量杯刻度写多少毫升。看药盒上怎么写的就怎么选，也可以直接打字。',
-        mode, 'dose', draft, guide.name, guide.usualDose, guide.usualFrequency, guide.timingNote, '');
+        mode, 'dose', draft, draft.name, draft.usualDose, draft.usualFrequency, draft.timingNote, '');
     }
     if (draft.frequency.length === 0) {
       return new AgentReply('askField',
-        '医生让您每天吃几次？一天 2 次、3 次都有可能，点下面最接近的，或直接输入“一日两次”。',
-        mode, 'frequency', draft, guide.name, guide.usualDose, guide.usualFrequency, guide.timingNote, '');
+        refPrefix + '医生让您每天吃几次？一天 2 次、3 次都有可能，点下面最接近的，或直接输入“一日两次”。',
+        mode, 'frequency', draft, draft.name, draft.usualDose, draft.usualFrequency, draft.timingNote, '');
     }
     if (draft.periods.length === 0) {
       const count: number = LocalParser.frequencyCount(draft.frequency);
@@ -190,55 +285,52 @@ export class AgentService {
         '一般是早上、中午、下午、晚上还是睡前吃？' :
         '一天 ' + count.toString() + ' 次，您一般安排在什么时候？点下面最接近的一组，或直接输入。';
       return new AgentReply('askField', prompt, mode, 'schedule', draft,
-        guide.name, guide.usualDose, guide.usualFrequency, guide.timingNote, '');
+        draft.name, draft.usualDose, draft.usualFrequency, draft.timingNote, '');
     }
     if (draft.timing.length === 0) {
       return new AgentReply('askField',
         '医生有没有交代饭前吃、饭后吃、随餐，还是没特别交代？',
-        mode, 'meal', draft, guide.name, guide.usualDose, guide.usualFrequency, guide.timingNote, '');
+        mode, 'meal', draft, draft.name, draft.usualDose, draft.usualFrequency, draft.timingNote, '');
     }
     return new AgentReply('confirm',
-      '我按说明书和您说的内容记好了，请看一眼对不对。',
-      mode, '', draft, guide.name, guide.usualDose, guide.usualFrequency, guide.timingNote, '');
+      draft.aiReference ? '我按 AI 参考信息和你说的内容整理好了，请看一遍，并拿药盒核对后再保存。' :
+        '我按说明书和您说的内容记好了，请看一眼对不对。',
+      mode, '', draft, draft.name, draft.usualDose, draft.usualFrequency, draft.timingNote, '');
   }
 
   private static askAgain(draft: DraftMedication, field: string, message: string, mode: string): AgentReply {
-    const guide: MedicationGuide | null = DrugGuideRepository.findByKey(draft.guideKey);
-    const guideName: string = guide === null ? '' : guide.name;
-    const guideDose: string = guide === null ? '' : guide.usualDose;
-    const guideFrequency: string = guide === null ? '' : guide.usualFrequency;
-    const guideNote: string = guide === null ? '' : guide.timingNote;
-    return new AgentReply('askField', message, mode, field, draft, guideName, guideDose, guideFrequency,
-      guideNote, '');
+    return new AgentReply('askField', message, mode, field, draft, draft.name, draft.usualDose,
+      draft.usualFrequency, draft.timingNote, '');
   }
 
   private static mismatchReply(draft: DraftMedication, meds: Medication[], mode: string): AgentReply {
-    const guide: MedicationGuide | null = DrugGuideRepository.findByKey(draft.guideKey);
-    if (guide === null) {
-      return AgentService.textReply('这个药不在演示说明书库里，我不能替你判断用法。', mode);
+    if (draft.usualDose.length === 0) {
+      return AgentService.textReply('这个药暂时没有可核对的参考说明，我不能替你判断用法。', mode);
     }
     return new AgentReply('mismatch',
-      '等一下，和演示说明书里的常见用法对不上。先别急着记，拿出药盒对一下。',
-      mode, '', draft, guide.name, guide.usualDose, guide.usualFrequency, guide.timingNote, '');
+      draft.aiReference ? '等一下，您说的用法和 AI 整理的参考信息对不上。先别急着记，拿出药盒对一下。' :
+        '等一下，和演示说明书里的常见用法对不上。先别急着记，拿出药盒对一下。',
+      mode, '', draft, draft.name, draft.usualDose, draft.usualFrequency, draft.timingNote, '');
   }
 
   private static hasMismatch(draft: DraftMedication): boolean {
-    const guide: MedicationGuide | null = DrugGuideRepository.findByKey(draft.guideKey);
-    if (guide === null || draft.custom) {
+    if (draft.custom) {
       return false;
     }
-    if (draft.dose.length > 0 && !AgentService.doseAllowed(guide, draft.dose)) {
+    if (draft.dose.length > 0 && draft.allowedDoses.length > 0 &&
+      !AgentService.doseAllowed(draft.allowedDoses, draft.dose)) {
       return true;
     }
-    if (draft.frequency.length > 0 && !AgentService.frequencyAllowed(guide, draft.frequency)) {
+    if (draft.frequency.length > 0 && draft.allowedFrequencies.length > 0 &&
+      !AgentService.frequencyAllowed(draft.allowedFrequencies, draft.frequency)) {
       return true;
     }
     return false;
   }
 
-  private static doseAllowed(guide: MedicationGuide, claimed: string): boolean {
-    for (let i = 0; i < guide.allowedDoses.length; i++) {
-      if (AgentService.sameDoseValue(guide.allowedDoses[i], claimed)) {
+  private static doseAllowed(allowedDoses: string[], claimed: string): boolean {
+    for (let i = 0; i < allowedDoses.length; i++) {
+      if (AgentService.sameDoseValue(allowedDoses[i], claimed)) {
         return true;
       }
     }
@@ -265,13 +357,13 @@ export class AgentService {
     return LocalParser.normalizeDose(claimedMain) === LocalParser.normalizeDose(allowed);
   }
 
-  private static frequencyAllowed(guide: MedicationGuide, claimed: string): boolean {
+  private static frequencyAllowed(allowedFrequencies: string[], claimed: string): boolean {
     const claimedNorm: string = LocalParser.normalizeFrequency(claimed);
     if (claimedNorm.length === 0) {
       return false;
     }
-    for (let i = 0; i < guide.allowedFrequencies.length; i++) {
-      const allowedNorm: string = LocalParser.normalizeFrequency(guide.allowedFrequencies[i]);
+    for (let i = 0; i < allowedFrequencies.length; i++) {
+      const allowedNorm: string = LocalParser.normalizeFrequency(allowedFrequencies[i]);
       if (allowedNorm === claimedNorm) {
         return true;
       }

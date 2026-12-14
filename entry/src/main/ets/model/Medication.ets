@@ -49,6 +49,12 @@ export class Medication {
   source: string;
   custom: boolean;
   slots: DoseSlot[];
+  allowedDoses: string[] = [];
+  allowedFrequencies: string[] = [];
+  usualDose: string = '';
+  usualFrequency: string = '';
+  timingNote: string = '';
+  aiReference: boolean = false;
 
   constructor(id: string, name: string, shortName: string, dose: string, frequency: string,
               timing: string, source: string, custom: boolean, slots: DoseSlot[]) {
@@ -67,13 +73,27 @@ export class Medication {
     const nextSlots: DoseSlot[] = this.slots.map((slot: DoseSlot, i: number): DoseSlot => {
       return i === index ? slot.cloneWithTaken(value) : slot;
     });
-    return new Medication(this.id, this.name, this.shortName, this.dose, this.frequency,
-      this.timing, this.source, this.custom, nextSlots);
+    const next: Medication = new Medication(this.id, this.name, this.shortName, this.dose,
+      this.frequency, this.timing, this.source, this.custom, nextSlots);
+    next.allowedDoses = this.allowedDoses.slice();
+    next.allowedFrequencies = this.allowedFrequencies.slice();
+    next.usualDose = this.usualDose;
+    next.usualFrequency = this.usualFrequency;
+    next.timingNote = this.timingNote;
+    next.aiReference = this.aiReference;
+    return next;
   }
 
   cloneWithSlots(slots: DoseSlot[]): Medication {
-    return new Medication(this.id, this.name, this.shortName, this.dose, this.frequency,
-      this.timing, this.source, this.custom, slots);
+    const next: Medication = new Medication(this.id, this.name, this.shortName, this.dose,
+      this.frequency, this.timing, this.source, this.custom, slots);
+    next.allowedDoses = this.allowedDoses.slice();
+    next.allowedFrequencies = this.allowedFrequencies.slice();
+    next.usualDose = this.usualDose;
+    next.usualFrequency = this.usualFrequency;
+    next.timingNote = this.timingNote;
+    next.aiReference = this.aiReference;
+    return next;
   }
 }
 
@@ -87,6 +107,12 @@ export class DraftMedication {
   timing: string;
   custom: boolean;
   source: string;
+  allowedDoses: string[] = [];
+  allowedFrequencies: string[] = [];
+  usualDose: string = '';
+  usualFrequency: string = '';
+  timingNote: string = '';
+  aiReference: boolean = false;
 
   constructor(guideKey: string, name: string, shortName: string, dose: string, frequency: string,
               periods: string[], timing: string, custom: boolean, source: string) {
@@ -102,16 +128,53 @@ export class DraftMedication {
   }
 
   clone(): DraftMedication {
-    return new DraftMedication(this.guideKey, this.name, this.shortName, this.dose,
+    const next: DraftMedication = new DraftMedication(this.guideKey, this.name, this.shortName, this.dose,
       this.frequency, this.periods.slice(), this.timing, this.custom, this.source);
+    next.allowedDoses = this.allowedDoses.slice();
+    next.allowedFrequencies = this.allowedFrequencies.slice();
+    next.usualDose = this.usualDose;
+    next.usualFrequency = this.usualFrequency;
+    next.timingNote = this.timingNote;
+    next.aiReference = this.aiReference;
+    return next;
   }
 
   toMedication(): Medication {
     const slots: DoseSlot[] = this.periods.map((period: string): DoseSlot => {
       return new DoseSlot(timeForPeriod(period), period, false, -1);
     });
-    return new Medication(this.guideKey, this.name, this.shortName, this.dose,
+    const med: Medication = new Medication(this.guideKey, this.name, this.shortName, this.dose,
       this.frequency, this.timing, this.source, this.custom, slots);
+    med.allowedDoses = this.allowedDoses.slice();
+    med.allowedFrequencies = this.allowedFrequencies.slice();
+    med.usualDose = this.usualDose;
+    med.usualFrequency = this.usualFrequency;
+    med.timingNote = this.timingNote;
+    med.aiReference = this.aiReference;
+    return med;
+  }
+}
+
+export class MedicationProfile {
+  name: string;
+  shortName: string;
+  allowedDoses: string[];
+  allowedFrequencies: string[];
+  usualDose: string;
+  usualFrequency: string;
+  timingNote: string;
+  aiReference: boolean;
+
+  constructor(name: string, shortName: string, allowedDoses: string[], allowedFrequencies: string[],
+              usualDose: string, usualFrequency: string, timingNote: string, aiReference: boolean) {
+    this.name = name;
+    this.shortName = shortName;
+    this.allowedDoses = allowedDoses;
+    this.allowedFrequencies = allowedFrequencies;
+    this.usualDose = usualDose;
+    this.usualFrequency = usualFrequency;
+    this.timingNote = timingNote;
+    this.aiReference = aiReference;
   }
 }
 

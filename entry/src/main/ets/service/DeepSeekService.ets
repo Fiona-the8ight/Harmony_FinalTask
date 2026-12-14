@@ -1,6 +1,6 @@
 import { http } from '@kit.NetworkKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { IntentResult } from '../model/Medication';
+import { IntentResult, MedicationProfile } from '../model/Medication';
 
 const DEEPSEEK_URL: string = 'https://api.deepseek.com/chat/completions';
 const DEEPSEEK_MODEL: string = 'deepseek-flash';
@@ -63,8 +63,19 @@ interface IntentPayload {
   meal_timing?: string;
 }
 
+interface DrugProfilePayload {
+  name?: string;
+  short_name?: string;
+  allowed_doses?: string[];
+  allowed_frequencies?: string[];
+  usual_dose?: string;
+  usual_frequency?: string;
+  timing_note?: string;
+}
+
 export class DeepSeekService {
   private static cache: Map<string, IntentResult> = new Map<string, IntentResult>();
+  private static profileCache: Map<string, MedicationProfile> = new Map<string, MedicationProfile>();
 
   static async parseIntent(text: string, apiKey: string, currentMedNames: string[]): Promise<IntentResult> {
     const key: string = apiKey.trim();
@@ -139,6 +150,100 @@ export class DeepSeekService {
     } finally {
       httpRequest.destroy();
     }
+  }
+
+  static async buildDrugProfile(drugName: string, userText: string, apiKey: string): Promise<MedicationProfile> {
+    const key: string = apiKey.trim();
+    if (key.length === 0) {
+      throw new Error('NO_API_KEY');
+    }
+    const cacheKey: string = drugName.trim() + '|' + userText.trim().slice(0, 200);
+    const cached: MedicationProfile | undefined = DeepSeekService.profileCache.get(cacheKey);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const systemPrompt: string =
+      '你是“别吃错”应用的药名信息整理助手。只输出 JSON，不要输出解释或诊断。' +
+      '请依据公开药品说明书常识，为药名整理结构化参考信息；不确定时不要编造，宁可少给选项。' +
+      '不推荐处方药、不判断病情。输出：{"name":"规范药名","short_name":"通俗分类",' +
+      '"allowed_doses":["常见剂量写法，如 1 袋、4 粒、1 支（10 毫升）、5 毫升"],' +
+      '"allowed_frequencies":["统一写成 每天 1 次/每天 2 次/每天 3 次/每天 4 次"],' +
+      '"usual_dose":"最常规的一项","usual_frequency":"最常规的一项",' +
+      '"timing_note":"饭前/饭后等简短提示，以药盒说明书为准"}。' +
+      '这些内容只作参考，用户必须对照药盒说明书确认。';
+    const userPrompt: string = '药名：' + drugName.trim() + '\n用户原话：' + userText.trim().slice(0, 300);
+    const body: ChatRequestBody = new ChatRequestBody([
+      new ApiMessage('system', systemPrompt),
+      new ApiMessage('user', userPrompt)
+    ]);
+    body.max_tokens = 520;
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + key
+    };
+    const requestOptions: http.HttpRequestOptions = {
+      method: http.RequestMethod.POST,
+      header: headers,
+      extraData: JSON.stringify(body),
+      expectDataType: http.HttpDataType.STRING,
+      connectTimeout: 8000,
+      readTimeout: 16000,
+      usingCache: false
+    };
+    const httpRequest: http.HttpRequest = http.createHttp();
+    try {
+      const response: http.HttpResponse = await httpRequest.request(DEEPSEEK_URL, requestOptions);
+      if (response.responseCode !== 200) {
+        throw new Error('HTTP_' + response.responseCode.toString());
+      }
+      const raw: string = response.result as string;
+      const completion: ResponseBody = JSON.parse(raw) as ResponseBody;
+      if (completion.choices.length === 0) {
+        throw new Error('EMPTY_CHOICE');
+      }
+      if (completion.usage !== undefined) {
+        hilog.info(0x0000, 'BieCuoCuo',
+          'DeepSeek usage: prompt=%{public}d completion=%{public}d total=%{public}d',
+          completion.usage.prompt_tokens, completion.usage.completion_tokens, completion.usage.total_tokens);
+      }
+      const content: string = completion.choices[0].message.content.trim();
+      if (content.length === 0) {
+        throw new Error('EMPTY_CONTENT');
+      }
+      const payload: DrugProfilePayload = JSON.parse(content) as DrugProfilePayload;
+      const profile: MedicationProfile = DeepSeekService.fromProfilePayload(payload, drugName);
+      DeepSeekService.profileCache.set(cacheKey, profile);
+      return profile;
+    } finally {
+      httpRequest.destroy();
+    }
+  }
+
+  private static fromProfilePayload(payload: DrugProfilePayload, fallbackName: string): MedicationProfile {
+    const name: string = payload.name === undefined || payload.name.trim().length === 0 ?
+      fallbackName : payload.name.trim();
+    const shortName: string = payload.short_name === undefined || payload.short_name.trim().length === 0 ?
+      'AI参考' : payload.short_name.trim();
+    const allowedDoses: string[] = payload.allowed_doses === undefined ? [] : payload.allowed_doses;
+    const allowedFrequencies: string[] = payload.allowed_frequencies === undefined ? [] : payload.allowed_frequencies;
+    const usualDose: string = payload.usual_dose === undefined ? '' : payload.usual_dose.trim();
+    const usualFrequency: string = payload.usual_frequency === undefined ? '' : payload.usual_frequency.trim();
+    if (usualDose.length === 0 && allowedDoses.length === 0) {
+      throw new Error('EMPTY_DOSES');
+    }
+    if (allowedDoses.length === 0) {
+      allowedDoses.push(usualDose);
+    }
+    const resolvedUsualDose: string = usualDose.length > 0 ? usualDose : allowedDoses[0];
+    if (allowedFrequencies.length === 0 && usualFrequency.length > 0) {
+      allowedFrequencies.push(usualFrequency);
+    }
+    const resolvedUsualFrequency: string = usualFrequency.length > 0 ? usualFrequency :
+      (allowedFrequencies.length > 0 ? allowedFrequencies[0] : '');
+    const timingNote: string = payload.timing_note === undefined || payload.timing_note.trim().length === 0 ?
+      '请以药盒说明书和医生医嘱为准。' : payload.timing_note.trim();
+    return new MedicationProfile(name, shortName, allowedDoses, allowedFrequencies,
+      resolvedUsualDose, resolvedUsualFrequency, timingNote, true);
   }
 
   private static fromPayload(payload: IntentPayload): IntentResult {
