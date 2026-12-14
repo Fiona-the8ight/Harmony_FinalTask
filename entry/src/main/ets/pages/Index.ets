@@ -7,6 +7,7 @@ import {
 import { AgentService } from '../service/AgentService';
 import { LocalParser } from '../service/LocalParser';
 import { NotificationService } from '../service/NotificationService';
+import { PinyinSearch } from '../service/PinyinSearch';
 import { StorageService } from '../service/StorageService';
 
 class DoseEntry {
@@ -66,7 +67,9 @@ struct Index {
   @State medSearch: string = '';
   @State showEdit: boolean = false;
   @State editMedId: string = '';
-  @State editDose: string = '';
+  @State editDoseIndex: number = 1;
+  @State editDoseUnit: string = '片';
+  @State editFrequencyIndex: number = 0;
   @State editFrequency: string = '';
   @State editPeriods: string[] = [];
   @State editTiming: string = '';
@@ -650,7 +653,10 @@ struct Index {
     if (count === 3) {
       return ['早上、中午、晚上', '早上、中午、睡前', '中午、晚上、睡前'];
     }
-    return ['早上、中午、晚上、睡前'];
+    if (count === 4) {
+      return ['早上、中午、晚上、睡前', '早上、中午、下午、晚上', '早上、下午、晚上、睡前'];
+    }
+    return ['早上、中午、下午、晚上、睡前'];
   }
 
   private medScheduleText(med: Medication): string {
@@ -696,8 +702,12 @@ struct Index {
       return this.sortedMeds();
     }
     return this.sortedMeds().filter((med: Medication): boolean => {
-      return med.name.includes(query) || med.shortName.includes(query);
+      return PinyinSearch.matches(med.name, query) || PinyinSearch.matches(med.shortName, query);
     });
+  }
+
+  private medInitials(med: Medication): string {
+    return PinyinSearch.toInitials(med.name);
   }
 
   private editMed(): Medication | null {
@@ -712,32 +722,88 @@ struct Index {
   private openEditMed(med: Medication): void {
     this.showAdd = false;
     this.showSettings = false;
-    this.showEdit = true;
     this.editMedId = med.id;
-    this.editDose = med.dose;
-    this.editFrequency = med.frequency.length > 0 ? med.frequency : '每天 1 次';
+    this.editDoseIndex = this.doseIndexOf(med.dose);
+    this.editDoseUnit = this.doseUnitFromText(med.dose);
+    const frequencyCount: number = this.frequencyCountFromText(med.frequency);
+    this.editFrequencyIndex = frequencyCount - 1;
+    this.editFrequency = '每天 ' + frequencyCount.toString() + ' 次';
     this.editPeriods = med.slots.map((slot: DoseSlot): string => slot.period);
     if (this.editPeriods.length === 0) {
       const options: string[] = this.scheduleOptionsFor(this.editFrequency);
       this.editPeriods = LocalParser.parsePeriods(options[0]);
     }
     this.editTiming = med.timing.length > 0 ? med.timing : '未特别交代';
+    this.showEdit = true;
   }
 
   private closeEdit(): void {
     this.showEdit = false;
   }
 
-  private editDoseOptions(): string[] {
-    const med: Medication | null = this.editMed();
-    if (med !== null && med.allowedDoses.length > 0) {
-      return med.allowedDoses;
-    }
-    const options: string[] = ['半片', '1 片', '2 片', '1 袋', '1 粒', '1 支', '5 毫升'];
-    if (med !== null && med.dose.length > 0 && !options.includes(med.dose)) {
-      return [med.dose].concat(options);
+  private doseNumberOptions(): string[] {
+    const options: string[] = [];
+    for (let i = 1; i <= 40; i++) {
+      const value: number = i / 2;
+      options.push(i % 2 === 0 ? value.toString() : value.toFixed(1));
     }
     return options;
+  }
+
+  private doseValueFromText(dose: string): number {
+    const text: string = dose.trim();
+    if (text.startsWith('半')) {
+      return 0.5;
+    }
+    const match: RegExpMatchArray | null = text.match(/^([0-9]+(?:\.[0-9]+)?)/);
+    if (match === null) {
+      return 1;
+    }
+    const value: number = parseFloat(match[1]);
+    return isNaN(value) ? 1 : value;
+  }
+
+  private doseIndexOf(dose: string): number {
+    const options: string[] = this.doseNumberOptions();
+    let index: number = Math.round(this.doseValueFromText(dose) * 2) - 1;
+    if (index < 0) {
+      index = 0;
+    }
+    if (index >= options.length) {
+      index = options.length - 1;
+    }
+    return index;
+  }
+
+  private doseUnitFromText(dose: string): string {
+    const text: string = dose.trim();
+    if (text.length === 0) {
+      return '片';
+    }
+    const unit: string = text.startsWith('半') ?
+      text.replace(/^半\s*/, '') : text.replace(/^(?:[0-9]+(?:\.[0-9]+)?)\s*/, '');
+    return unit.trim().length > 0 ? unit.trim() : '片';
+  }
+
+  private editDoseAmount(): string {
+    const options: string[] = this.doseNumberOptions();
+    if (this.editDoseIndex < 0 || this.editDoseIndex >= options.length) {
+      return options[1];
+    }
+    return options[this.editDoseIndex];
+  }
+
+  private editDoseText(): string {
+    const unit: string = this.editDoseUnit.trim();
+    return unit.length > 0 ? this.editDoseAmount() + ' ' + unit : this.editDoseAmount() + '（请填单位）';
+  }
+
+  private frequencyCountFromText(frequency: string): number {
+    const count: number = LocalParser.frequencyCount(frequency);
+    if (count < 1) {
+      return 1;
+    }
+    return count > 5 ? 5 : count;
   }
 
   private editScheduleOptions(): string[] {
@@ -771,6 +837,10 @@ struct Index {
   }
 
   private selectEditFrequency(frequency: string): void {
+    this.editFrequencyIndex = this.frequencyCountFromText(frequency) - 1;
+    if (this.editFrequency === frequency) {
+      return;
+    }
     this.editFrequency = frequency;
     const options: string[] = this.scheduleOptionsFor(frequency);
     if (options.length > 0) {
@@ -787,10 +857,16 @@ struct Index {
     if (med === null) {
       return;
     }
-    if (this.editDose.length === 0 || this.editPeriods.length === 0 || this.editFrequency.length === 0) {
-      this.showToast('请把剂量、次数和时间选完整');
+    const doseUnit: string = this.editDoseUnit.trim();
+    if (doseUnit.length === 0) {
+      this.showToast('请填写单位，比如片、袋、粒、支或毫升');
       return;
     }
+    if (this.editPeriods.length === 0 || this.editFrequency.length === 0) {
+      this.showToast('请把次数和时间选完整');
+      return;
+    }
+    const doseText: string = this.editDoseAmount() + ' ' + doseUnit;
     for (let i = 0; i < med.slots.length; i++) {
       await NotificationService.cancel(med.slots[i].reminderId);
     }
@@ -806,7 +882,7 @@ struct Index {
       }
       newSlots.push(new DoseSlot(timeForPeriod(period), period, wasTaken, -1));
     }
-    const updated: Medication = new Medication(med.id, med.name, med.shortName, this.editDose,
+    const updated: Medication = new Medication(med.id, med.name, med.shortName, doseText,
       this.editFrequency, this.editTiming, med.source, med.custom, newSlots);
     updated.allowedDoses = med.allowedDoses.slice();
     updated.allowedFrequencies = med.allowedFrequencies.slice();
@@ -1209,7 +1285,7 @@ struct Index {
         .alignItems(HorizontalAlign.Start)
         .width('100%')
 
-        TextInput({ placeholder: '搜索药名，比如：感冒灵、蒲地蓝', text: this.medSearch })
+        TextInput({ placeholder: '搜索药名或首字母，比如：蒲地蓝、pdl', text: this.medSearch })
           .width('100%')
           .height(48)
           .fontSize(14)
@@ -1244,6 +1320,9 @@ struct Index {
                   .fontColor(AppColors.MUTED)
                 Text(this.medScheduleText(med) + ' · ' + med.frequency)
                   .fontSize(13)
+                  .fontColor(AppColors.MUTED)
+                Text('首字母：' + this.medInitials(med))
+                  .fontSize(11)
                   .fontColor(AppColors.MUTED)
                 Text(this.medSourceTag(med))
                   .fontSize(11)
@@ -1290,7 +1369,7 @@ struct Index {
         }, (med: Medication) => this.medRenderKey(med))
 
         if (this.filteredMeds().length === 0) {
-          Text('没有找到相关药物，换个药名试试。')
+          Text('没有找到相关药物，换个药名或首字母试试。')
             .fontSize(14)
             .fontColor(AppColors.MUTED)
             .width('100%')
@@ -2046,27 +2125,87 @@ struct Index {
           .alignItems(HorizontalAlign.Start)
 
           Column({ space: 8 }) {
-            Text('每次吃多少')
-              .fontSize(15)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(AppColors.TEXT)
-            Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap }) {
-              ForEach(this.editDoseOptions(), (option: string) => {
-                Button(option)
-                  .height(40)
-                  .fontSize(13)
-                  .fontColor(this.editDose === option ? AppColors.ON_PRIMARY : AppColors.TEXT)
-                  .backgroundColor(this.editDose === option ? AppColors.PRIMARY : AppColors.SURFACE)
-                  .border({ width: 1, color: this.editDose === option ? AppColors.PRIMARY : AppColors.BORDER })
-                  .padding({ left: 12, right: 12 })
-                  .margin({ right: 8, bottom: 8 })
-                  .borderRadius(20)
-                  .onClick(() => {
-                    this.editDose = option;
-                  })
-              }, (option: string) => option)
+            Row() {
+              Text('每次吃多少')
+                .fontSize(15)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(AppColors.TEXT)
+              Blank()
+              Text('上下滑动数字')
+                .fontSize(11)
+                .fontColor(AppColors.ACCENT_TEXT)
+                .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+                .backgroundColor(AppColors.ACCENT_SOFT)
+                .borderRadius(10)
             }
             .width('100%')
+            Row({ space: 12 }) {
+              Column() {
+                TextPicker({
+                  range: this.doseNumberOptions(),
+                  selected: this.editDoseIndex
+                })
+                  .width('100%')
+                  .height(132)
+                  .canLoop(false)
+                  .defaultPickerItemHeight(32)
+                  .textStyle({ color: AppColors.MUTED, font: { size: '17fp', weight: FontWeight.Regular } })
+                  .selectedTextStyle({ color: AppColors.PRIMARY, font: { size: '29fp', weight: FontWeight.Bold } })
+                  .disappearTextStyle({ color: '#B9A79C', font: { size: '14fp', weight: FontWeight.Regular } })
+                  .divider({ strokeWidth: 1, color: AppColors.BORDER, startMargin: 6, endMargin: 6 })
+                  .onChange((value: string | string[], index: number | number[]) => {
+                    this.editDoseIndex = typeof index === 'number' ? index : index[0];
+                  })
+              }
+              .width(112)
+              .height(136)
+              .backgroundColor(AppColors.SURFACE_2)
+              .borderRadius(16)
+
+              Column({ space: 7 }) {
+                Text('单位（自己填）')
+                  .fontSize(12)
+                  .fontColor(AppColors.MUTED)
+                  .width('100%')
+                TextInput({ placeholder: '如：片、袋、支、毫升', text: this.editDoseUnit })
+                  .width('100%')
+                  .height(48)
+                  .fontSize(16)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(AppColors.TEXT)
+                  .backgroundColor(AppColors.SURFACE)
+                  .border({ width: 1, color: AppColors.BORDER })
+                  .borderRadius(14)
+                  .padding({ left: 12, right: 12 })
+                  .maxLength(12)
+                  .onChange((value: string) => {
+                    this.editDoseUnit = value;
+                  })
+                Text('也可以写：瓶、勺、毫升（量杯）')
+                  .fontSize(11)
+                  .fontColor(AppColors.MUTED)
+                  .lineHeight(16)
+                  .width('100%')
+              }
+              .layoutWeight(1)
+              .alignItems(HorizontalAlign.Start)
+            }
+            .width('100%')
+            .alignItems(VerticalAlign.Center)
+            Row() {
+              Text('当前选择')
+                .fontSize(12)
+                .fontColor(AppColors.MUTED)
+              Blank()
+              Text('每次 ' + this.editDoseText())
+                .fontSize(15)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(AppColors.PRIMARY)
+            }
+            .width('100%')
+            .padding({ left: 12, right: 12, top: 9, bottom: 9 })
+            .backgroundColor(AppColors.PRIMARY_SOFT)
+            .borderRadius(12)
           }
           .width('100%')
           .padding(14)
@@ -2076,27 +2215,62 @@ struct Index {
           .alignItems(HorizontalAlign.Start)
 
           Column({ space: 8 }) {
-            Text('每天几次')
-              .fontSize(15)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(AppColors.TEXT)
-            Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap }) {
-              ForEach(['每天 1 次', '每天 2 次', '每天 3 次', '每天 4 次'], (frequency: string) => {
-                Button(frequency)
-                  .height(40)
-                  .fontSize(13)
-                  .fontColor(this.editFrequency === frequency ? AppColors.ON_PRIMARY : AppColors.TEXT)
-                  .backgroundColor(this.editFrequency === frequency ? AppColors.PRIMARY : AppColors.SURFACE)
-                  .border({ width: 1, color: this.editFrequency === frequency ? AppColors.PRIMARY : AppColors.BORDER })
-                  .padding({ left: 12, right: 12 })
-                  .margin({ right: 8, bottom: 8 })
-                  .borderRadius(20)
-                  .onClick(() => {
-                    this.selectEditFrequency(frequency);
-                  })
-              }, (frequency: string) => frequency)
+            Row() {
+              Text('每天几次')
+                .fontSize(15)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(AppColors.TEXT)
+              Blank()
+              Text('上下滑动数字')
+                .fontSize(11)
+                .fontColor(AppColors.ACCENT_TEXT)
+                .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+                .backgroundColor(AppColors.ACCENT_SOFT)
+                .borderRadius(10)
             }
             .width('100%')
+            Row({ space: 8 }) {
+              Text('每天')
+                .fontSize(17)
+                .fontColor(AppColors.TEXT)
+              TextPicker({
+                range: ['1', '2', '3', '4', '5'],
+                selected: this.editFrequencyIndex
+              })
+                .width(96)
+                .height(132)
+                .canLoop(false)
+                .defaultPickerItemHeight(32)
+                .textStyle({ color: AppColors.MUTED, font: { size: '17fp', weight: FontWeight.Regular } })
+                .selectedTextStyle({ color: AppColors.PRIMARY, font: { size: '29fp', weight: FontWeight.Bold } })
+                .disappearTextStyle({ color: '#B9A79C', font: { size: '14fp', weight: FontWeight.Regular } })
+                .divider({ strokeWidth: 1, color: AppColors.BORDER, startMargin: 6, endMargin: 6 })
+                .onChange((value: string | string[], index: number | number[]) => {
+                  const nextIndex: number = typeof index === 'number' ? index : index[0];
+                  this.selectEditFrequency('每天 ' + (nextIndex + 1).toString() + ' 次');
+                })
+              Text('次')
+                .fontSize(17)
+                .fontColor(AppColors.TEXT)
+              Blank()
+              Column({ space: 2 }) {
+                Text('当前')
+                  .fontSize(11)
+                  .fontColor(AppColors.MUTED)
+                Text(this.editFrequency)
+                  .fontSize(15)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(AppColors.PRIMARY)
+              }
+              .alignItems(HorizontalAlign.End)
+            }
+            .width('100%')
+            .alignItems(VerticalAlign.Center)
+            Text('可选 1～5 次；次数变化后会先更新时间组合，下面仍可手动改具体时段。')
+              .fontSize(11)
+              .fontColor(AppColors.MUTED)
+              .lineHeight(17)
+              .width('100%')
           }
           .width('100%')
           .padding(14)

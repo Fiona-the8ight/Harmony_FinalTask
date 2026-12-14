@@ -1,0 +1,335 @@
+export class PinyinSearch {
+  private static normalize(value: string): string {
+    return value.trim().toLowerCase().replace(/\s+/g, '');
+  }
+
+  private static initialOf(ch: string): string {
+    switch (ch) {
+      case '阿':
+      case '氨':
+      case '安':
+        return 'a';
+      case '苯':
+      case '拜':
+      case '孢':
+      case '布':
+      case '本':
+      case '补':
+      case '板':
+      case '鼻':
+      case '包':
+      case '杯':
+      case '贝':
+        return 'b';
+      case '肠':
+      case '柴':
+      case '喘':
+      case '草':
+      case '川':
+        return 'c';
+      case '地':
+      case '达':
+      case '滴':
+      case '冬':
+      case '丹':
+      case '胆':
+      case '大':
+      case '对':
+      case '定':
+        return 'd';
+      case '耳':
+      case '尔':
+        return 'e';
+      case '伐':
+      case '酚':
+      case '服':
+      case '芬':
+      case '复':
+      case '氟':
+      case '呋':
+      case '风':
+        return 'f';
+      case '钙':
+      case '感':
+      case '膏':
+      case '格':
+      case '枸':
+      case '甘':
+      case '杆':
+      case '过':
+      case '肝':
+      case '固':
+        return 'g';
+      case '磺':
+      case '活':
+      case '花':
+      case '混':
+      case '胡':
+      case '红':
+      case '黄':
+      case '喉':
+      case '藿':
+      case '和':
+      case '琥':
+      case '缓':
+      case '呼':
+      case '海':
+        return 'h';
+      case '胶':
+      case '剂':
+      case '基':
+      case '碱':
+      case '菊':
+      case '决':
+      case '桔':
+      case '健':
+      case '菌':
+      case '甲':
+      case '静':
+      case '降':
+      case '解':
+      case '肌':
+      case '酒':
+        return 'j';
+      case '颗':
+      case '口':
+      case '咳':
+      case '咖':
+      case '克':
+      case '抗':
+      case '溃':
+      case '糠':
+        return 'k';
+      case '林':
+      case '灵':
+      case '氯':
+      case '络':
+      case '连':
+      case '蓝':
+      case '洛':
+      case '粒':
+      case '芦':
+      case '雷':
+      case '磷':
+      case '利':
+      case '凉':
+      case '疗':
+      case '卵':
+      case '螺':
+        return 'l';
+      case '冒':
+      case '麻':
+      case '美':
+      case '敏':
+      case '蒙':
+      case '密':
+      case '霉':
+      case '命':
+      case '麦':
+      case '母':
+      case '酶':
+      case '眠':
+      case '明':
+      case '慢':
+      case '灭':
+      case '脉':
+        return 'm';
+      case '诺':
+      case '囊':
+      case '宁':
+      case '钠':
+      case '脑':
+      case '喃':
+      case '尿':
+      case '凝':
+      case '内':
+      case '那':
+      case '尼':
+        return 'n';
+      case '片':
+      case '匹':
+      case '平':
+      case '蒲':
+      case '喷':
+      case '枇':
+      case '杷':
+      case '脾':
+      case '扑':
+      case '泡':
+      case '皮':
+      case '帕':
+      case '排':
+      case '培':
+      case '普':
+      case '葡':
+        return 'p';
+      case '清':
+      case '青':
+      case '芪':
+      case '杞':
+      case '气':
+      case '全':
+      case '奇':
+      case '氢':
+      case '曲':
+      case '前':
+      case '祛':
+        return 'q';
+      case '溶':
+      case '热':
+      case '软':
+      case '仁':
+      case '乳':
+      case '人':
+      case '润':
+        return 'r';
+      case '酸':
+      case '石':
+      case '散':
+      case '思':
+      case '素':
+      case '生':
+      case '舒':
+      case '沙':
+      case '十':
+      case '嗽':
+      case '湿':
+      case '双':
+      case '参':
+      case '肾':
+      case '烧':
+      case '适':
+      case '塞':
+      case '羧':
+      case '松':
+      case '枢':
+      case '水':
+      case '伤':
+        return 's';
+      case '托':
+      case '他':
+      case '汀':
+      case '泰':
+      case '脱':
+      case '糖':
+      case '贴':
+      case '头':
+      case '退':
+      case '替':
+      case '痛':
+      case '妥':
+      case '酮':
+      case '碳':
+      case '铁':
+      case '痰':
+      case '通':
+      case '体':
+        return 't';
+      case '瘟':
+      case '胃':
+      case '维':
+      case '伪':
+      case '丸':
+      case '雾':
+      case '微':
+      case '五':
+      case '温':
+      case '外':
+      case '戊':
+        return 'w';
+      case '消':
+      case '悬':
+      case '小':
+      case '锌':
+      case '硒':
+      case '息':
+      case '酰':
+      case '血':
+      case '心':
+      case '泻':
+      case '香':
+      case '星':
+      case '硝':
+      case '杏':
+      case '西':
+      case '辛':
+      case '胸':
+      case '吸':
+      case '洗':
+      case '腺':
+      case '癣':
+        return 'x';
+      case '炎':
+      case '液':
+      case '咽':
+      case '叶':
+      case '乙':
+      case '右':
+      case '因':
+      case '油':
+      case '眼':
+      case '氧':
+      case '益':
+      case '鱼':
+      case '压':
+      case '牙':
+      case '痒':
+      case '胰':
+      case '异':
+      case '盐':
+      case '银':
+      case '阳':
+      case '药':
+        return 'y';
+      case '注':
+      case '止':
+      case '镇':
+      case '脂':
+      case '正':
+      case '左':
+      case '唑':
+      case '子':
+      case '灶':
+      case '障':
+      case '真':
+      case '增':
+      case '制':
+      case '紫':
+      case '痔':
+      case '中':
+      case '炙':
+      case '朱':
+      case '知':
+      case '滋':
+      case '壮':
+        return 'z';
+      default:
+        return '';
+    }
+  }
+
+  static toInitials(text: string): string {
+    const normalized: string = PinyinSearch.normalize(text);
+    let result: string = '';
+    for (let i = 0; i < normalized.length; i++) {
+      const ch: string = normalized.charAt(i);
+      if (/[a-z0-9]/.test(ch)) {
+        result += ch;
+      } else {
+        result += PinyinSearch.initialOf(ch);
+      }
+    }
+    return result;
+  }
+
+  static matches(text: string, query: string): boolean {
+    const normalizedQuery: string = PinyinSearch.normalize(query);
+    if (normalizedQuery.length === 0) {
+      return true;
+    }
+    if (PinyinSearch.normalize(text).includes(normalizedQuery)) {
+      return true;
+    }
+    return PinyinSearch.toInitials(text).includes(normalizedQuery);
+  }
+}
