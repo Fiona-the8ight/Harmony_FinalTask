@@ -1,9 +1,39 @@
 import { preferences } from '@kit.ArkData';
 import { common } from '@kit.AbilityKit';
-import { Medication, StoredState } from '../model/Medication';
+import { DoseSlot, Medication, StoredState } from '../model/Medication';
 
 const PREF_STORE: string = 'biecuocuo_store';
 const PREF_STATE: string = 'state_v1';
+
+interface RawDoseSlot {
+  time?: string;
+  period?: string;
+  taken?: boolean;
+  reminderId?: number;
+}
+
+interface RawMedication {
+  id?: string;
+  name?: string;
+  shortName?: string;
+  dose?: string;
+  frequency?: string;
+  timing?: string;
+  source?: string;
+  custom?: boolean;
+  slots?: RawDoseSlot[];
+  // 兼容旧版单时间点数据
+  time?: string;
+  period?: string;
+  taken?: boolean;
+  reminderId?: number;
+}
+
+interface RawStoredState {
+  meds?: RawMedication[];
+  questions?: string[];
+  apiKey?: string;
+}
 
 export class StorageService {
   static async load(context: common.UIAbilityContext): Promise<StoredState> {
@@ -13,24 +43,40 @@ export class StorageService {
       if (typeof rawValue !== 'string' || rawValue.length === 0) {
         return new StoredState([], [], '');
       }
-      const parsed: StoredState = JSON.parse(rawValue) as StoredState;
-      const rawMeds: Medication[] = parsed.meds === undefined ? [] : parsed.meds;
+      const parsed: RawStoredState = JSON.parse(rawValue) as RawStoredState;
+      const rawMeds: RawMedication[] = parsed.meds === undefined ? [] : parsed.meds;
       const meds: Medication[] = [];
       for (let i = 0; i < rawMeds.length; i++) {
-        const m: Medication = rawMeds[i];
+        const raw: RawMedication = rawMeds[i];
+        const slots: DoseSlot[] = [];
+        if (raw.slots !== undefined && raw.slots.length > 0) {
+          for (let j = 0; j < raw.slots.length; j++) {
+            const s: RawDoseSlot = raw.slots[j];
+            slots.push(new DoseSlot(
+              s.time === undefined ? '08:00' : s.time,
+              s.period === undefined ? '早上' : s.period,
+              s.taken === true,
+              s.reminderId === undefined ? -1 : s.reminderId
+            ));
+          }
+        } else {
+          slots.push(new DoseSlot(
+            raw.time === undefined ? '08:00' : raw.time,
+            raw.period === undefined ? '早上' : raw.period,
+            raw.taken === true,
+            raw.reminderId === undefined ? -1 : raw.reminderId
+          ));
+        }
         meds.push(new Medication(
-          m.id,
-          m.name,
-          m.shortName === undefined ? '' : m.shortName,
-          m.dose,
-          m.frequency,
-          m.time,
-          m.period,
-          m.timing,
-          m.source === undefined ? '说明书核对' : m.source,
-          m.custom === true,
-          m.taken === true,
-          m.reminderId === undefined ? -1 : m.reminderId
+          raw.id === undefined ? ('med-' + i.toString()) : raw.id,
+          raw.name === undefined ? '' : raw.name,
+          raw.shortName === undefined ? '' : raw.shortName,
+          raw.dose === undefined ? '' : raw.dose,
+          raw.frequency === undefined ? '' : raw.frequency,
+          raw.timing === undefined ? '' : raw.timing,
+          raw.source === undefined ? '说明书核对' : raw.source,
+          raw.custom === true,
+          slots
         ));
       }
       const questions: string[] = parsed.questions === undefined ? [] : parsed.questions;

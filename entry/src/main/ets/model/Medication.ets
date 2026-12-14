@@ -1,42 +1,79 @@
+export function timeForPeriod(period: string): string {
+  if (period === '早上') {
+    return '08:00';
+  }
+  if (period === '中午') {
+    return '12:00';
+  }
+  if (period === '下午') {
+    return '16:00';
+  }
+  if (period === '晚上') {
+    return '20:00';
+  }
+  if (period === '睡前') {
+    return '21:00';
+  }
+  return '09:00';
+}
+
+export class DoseSlot {
+  time: string;
+  period: string;
+  taken: boolean;
+  reminderId: number;
+
+  constructor(time: string, period: string, taken: boolean, reminderId: number) {
+    this.time = time;
+    this.period = period;
+    this.taken = taken;
+    this.reminderId = reminderId;
+  }
+
+  cloneWithTaken(value: boolean): DoseSlot {
+    return new DoseSlot(this.time, this.period, value, this.reminderId);
+  }
+
+  cloneWithReminder(id: number): DoseSlot {
+    return new DoseSlot(this.time, this.period, this.taken, id);
+  }
+}
+
 export class Medication {
   id: string;
   name: string;
   shortName: string;
   dose: string;
   frequency: string;
-  time: string;
-  period: string;
   timing: string;
   source: string;
   custom: boolean;
-  taken: boolean;
-  reminderId: number;
+  slots: DoseSlot[];
 
   constructor(id: string, name: string, shortName: string, dose: string, frequency: string,
-              time: string, period: string, timing: string, source: string, custom: boolean,
-              taken: boolean, reminderId: number) {
+              timing: string, source: string, custom: boolean, slots: DoseSlot[]) {
     this.id = id;
     this.name = name;
     this.shortName = shortName;
     this.dose = dose;
     this.frequency = frequency;
-    this.time = time;
-    this.period = period;
     this.timing = timing;
     this.source = source;
     this.custom = custom;
-    this.taken = taken;
-    this.reminderId = reminderId;
+    this.slots = slots;
   }
 
-  cloneWithTaken(value: boolean): Medication {
-    return new Medication(this.id, this.name, this.shortName, this.dose, this.frequency, this.time,
-      this.period, this.timing, this.source, this.custom, value, this.reminderId);
+  cloneWithSlotTaken(index: number, value: boolean): Medication {
+    const nextSlots: DoseSlot[] = this.slots.map((slot: DoseSlot, i: number): DoseSlot => {
+      return i === index ? slot.cloneWithTaken(value) : slot;
+    });
+    return new Medication(this.id, this.name, this.shortName, this.dose, this.frequency,
+      this.timing, this.source, this.custom, nextSlots);
   }
 
-  cloneWithReminder(id: number): Medication {
-    return new Medication(this.id, this.name, this.shortName, this.dose, this.frequency, this.time,
-      this.period, this.timing, this.source, this.custom, this.taken, id);
+  cloneWithSlots(slots: DoseSlot[]): Medication {
+    return new Medication(this.id, this.name, this.shortName, this.dose, this.frequency,
+      this.timing, this.source, this.custom, slots);
   }
 }
 
@@ -46,34 +83,35 @@ export class DraftMedication {
   shortName: string;
   dose: string;
   frequency: string;
-  time: string;
-  period: string;
+  periods: string[];
   timing: string;
   custom: boolean;
   source: string;
 
   constructor(guideKey: string, name: string, shortName: string, dose: string, frequency: string,
-              time: string, period: string, timing: string, custom: boolean, source: string) {
+              periods: string[], timing: string, custom: boolean, source: string) {
     this.guideKey = guideKey;
     this.name = name;
     this.shortName = shortName;
     this.dose = dose;
     this.frequency = frequency;
-    this.time = time;
-    this.period = period;
+    this.periods = periods;
     this.timing = timing;
     this.custom = custom;
     this.source = source;
   }
 
   clone(): DraftMedication {
-    return new DraftMedication(this.guideKey, this.name, this.shortName, this.dose, this.frequency,
-      this.time, this.period, this.timing, this.custom, this.source);
+    return new DraftMedication(this.guideKey, this.name, this.shortName, this.dose,
+      this.frequency, this.periods.slice(), this.timing, this.custom, this.source);
   }
 
   toMedication(): Medication {
-    return new Medication(this.guideKey, this.name, this.shortName, this.dose, this.frequency,
-      this.time, this.period, this.timing, this.source, this.custom, false, -1);
+    const slots: DoseSlot[] = this.periods.map((period: string): DoseSlot => {
+      return new DoseSlot(timeForPeriod(period), period, false, -1);
+    });
+    return new Medication(this.guideKey, this.name, this.shortName, this.dose,
+      this.frequency, this.timing, this.source, this.custom, slots);
   }
 }
 

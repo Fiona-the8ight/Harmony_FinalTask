@@ -1,10 +1,32 @@
 import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { AppColors, AppText } from '../common/Theme';
-import { AgentReply, ChatItem, DraftMedication, Medication, StoredState } from '../model/Medication';
+import { DrugGuideRepository, MedicationGuide } from '../data/DrugGuide';
+import {
+  AgentReply, ChatItem, DoseSlot, DraftMedication, Medication, StoredState, timeForPeriod
+} from '../model/Medication';
 import { AgentService } from '../service/AgentService';
+import { LocalParser } from '../service/LocalParser';
 import { NotificationService } from '../service/NotificationService';
 import { StorageService } from '../service/StorageService';
+
+class DoseEntry {
+  med: Medication;
+  slot: DoseSlot;
+  slotIndex: number;
+
+  constructor(med: Medication, slot: DoseSlot, slotIndex: number) {
+    this.med = med;
+    this.slot = slot;
+    this.slotIndex = slotIndex;
+  }
+
+  key(): string {
+    return this.med.id + '|' + this.slotIndex.toString() + '|' + this.slot.taken.toString() + '|' +
+      this.slot.reminderId.toString() + '|' + this.med.dose + '|' + this.med.frequency + '|' +
+      this.med.timing + '|' + this.slot.time + '|' + this.med.source;
+  }
+}
 
 @Entry
 @Component
@@ -12,9 +34,9 @@ struct Index {
   @State activeTab: number = 0;
   @State meds: Medication[] = [
     new Medication('amlodipine', '苯磺酸氨氯地平片', '降压药', '1 片', '每天 1 次',
-      '08:00', '早上', '饭后', '说明书核对', false, true, -1),
+      '饭后', '说明书核对', false, [new DoseSlot('08:00', '早上', true, -1)]),
     new Medication('aspirin', '阿司匹林肠溶片', '抗血小板', '1 片', '每天 1 次',
-      '21:00', '睡前', '餐前', '说明书核对', false, false, -1)
+      '餐前', '说明书核对', false, [new DoseSlot('21:00', '睡前', false, -1)])
   ];
   @State questions: string[] = [];
   @State apiKey: string = '';
@@ -38,6 +60,7 @@ struct Index {
   @State whyOpen: boolean = false;
   @State inAppReminderVisible: boolean = false;
   @State reminderMedId: string = '';
+  @State reminderSlotIndex: number = 0;
   @State reminderTitle: string = '';
   @State reminderBody: string = '';
   @State demoReminderId: number = -1;
@@ -84,59 +107,93 @@ struct Index {
   private sortedMeds(): Medication[] {
     const result: Medication[] = this.meds.slice();
     result.sort((left: Medication, right: Medication): number => {
-      return this.timeRank(left) - this.timeRank(right);
+      return this.firstSlotRank(left) - this.firstSlotRank(right);
     });
     return result;
   }
 
-  private timeRank(med: Medication): number {
-    if (!/^\d{2}:\d{2}$/.test(med.time)) {
+  private firstSlotRank(med: Medication): number {
+    if (med.slots.length === 0) {
       return 9999;
     }
-    return parseInt(med.time.slice(0, 2), 10) * 60 + parseInt(med.time.slice(3, 5), 10);
+    return this.timeRank(med.slots[0].time);
+  }
+
+  private timeRank(time: string): number {
+    if (!/^\d{2}:\d{2}$/.test(time)) {
+      return 9999;
+    }
+    return parseInt(time.slice(0, 2), 10) * 60 + parseInt(time.slice(3, 5), 10);
+  }
+
+  private timelineEntries(): DoseEntry[] {
+    const entries: DoseEntry[] = [];
+    for (let i = 0; i < this.meds.length; i++) {
+      const med: Medication = this.meds[i];
+      for (let j = 0; j < med.slots.length; j++) {
+        entries.push(new DoseEntry(med, med.slots[j], j));
+      }
+    }
+    entries.sort((left: DoseEntry, right: DoseEntry): number => {
+      return this.timeRank(left.slot.time) - this.timeRank(right.slot.time);
+    });
+    return entries;
   }
 
   private medRenderKey(med: Medication): string {
-    return med.id + '|' + med.taken.toString() + '|' + med.reminderId.toString() + '|' +
-      med.dose + '|' + med.frequency + '|' + med.timing + '|' + med.period + '|' + med.time + '|' +
-      med.source;
+    const slotKeys: string[] = med.slots.map((slot: DoseSlot): string => {
+      return slot.time + ':' + slot.period + ':' + slot.taken.toString() + ':' + slot.reminderId.toString();
+    });
+    return med.id + '|' + med.dose + '|' + med.frequency + '|' + med.timing + '|' +
+      med.source + '|' + slotKeys.join(',');
+  }
+
+  private totalDoseCount(): number {
+    let count: number = 0;
+    for (let i = 0; i < this.meds.length; i++) {
+      count += this.meds[i].slots.length;
+    }
+    return count;
   }
 
   private completedCount(): number {
     let count: number = 0;
     for (let i = 0; i < this.meds.length; i++) {
-      if (this.meds[i].taken) {
-        count++;
+      for (let j = 0; j < this.meds[i].slots.length; j++) {
+        if (this.meds[i].slots[j].taken) {
+          count++;
+        }
       }
     }
     return count;
   }
 
-  private nextMedId(): string {
-    const ordered: Medication[] = this.sortedMeds();
-    for (let i = 0; i < ordered.length; i++) {
-      if (!ordered[i].taken) {
-        return ordered[i].id;
+  private nextEntryKey(): string {
+    const entries: DoseEntry[] = this.timelineEntries();
+    for (let i = 0; i < entries.length; i++) {
+      if (!entries[i].slot.taken) {
+        return entries[i].key();
       }
     }
     return '';
   }
 
-  private firstPendingMed(): Medication | null {
-    const ordered: Medication[] = this.sortedMeds();
-    for (let i = 0; i < ordered.length; i++) {
-      if (!ordered[i].taken) {
-        return ordered[i];
+  private firstPendingEntry(): DoseEntry | null {
+    const entries: DoseEntry[] = this.timelineEntries();
+    for (let i = 0; i < entries.length; i++) {
+      if (!entries[i].slot.taken) {
+        return entries[i];
       }
     }
     return null;
   }
 
   private progressWidth(): string {
-    if (this.meds.length === 0) {
+    const total: number = this.totalDoseCount();
+    if (total === 0) {
       return '0%';
     }
-    return Math.round(this.completedCount() * 100 / this.meds.length).toString() + '%';
+    return Math.round(this.completedCount() * 100 / total).toString() + '%';
   }
 
   private modeLabel(mode: string): string {
@@ -156,25 +213,25 @@ struct Index {
     return (mode === 'online' || mode === 'online-ready') ? AppColors.SUCCESS : AppColors.MUTED;
   }
 
-  private toggleMedTaken(id: string): void {
+  private toggleSlotTaken(medId: string, slotIndex: number): void {
     let changed: boolean = false;
     let changedName: string = '';
     this.meds = this.meds.map((med: Medication): Medication => {
-      if (med.id === id) {
+      if (med.id === medId && slotIndex >= 0 && slotIndex < med.slots.length) {
         changed = true;
         changedName = med.name;
-        return med.cloneWithTaken(!med.taken);
+        return med.cloneWithSlotTaken(slotIndex, !med.slots[slotIndex].taken);
       }
       return med;
     });
     if (!changed) {
       return;
     }
-    if (this.completedCount() === this.meds.length) {
+    const allDone: boolean = this.completedCount() === this.totalDoseCount();
+    if (allDone) {
       NotificationService.cancelPublished(62002);
     }
     this.persistState();
-    const allDone: boolean = this.completedCount() === this.meds.length;
     this.showToast(allDone ? '今天的药都吃完啦，真不错' : '已更新：' + changedName);
   }
 
@@ -206,7 +263,11 @@ struct Index {
   }
 
   private sendUserInput(): void {
-    this.sendText(this.userInput);
+    if (this.addStep === 'askField') {
+      this.answerQuick(this.userInput);
+    } else {
+      this.sendText(this.userInput);
+    }
   }
 
   private async sendText(text: string): Promise<void> {
@@ -263,12 +324,29 @@ struct Index {
     if (this.draft === null || this.agentBusy) {
       return;
     }
+    if (value.trim().length === 0) {
+      this.showToast('先说一句，或者点下面的选项');
+      return;
+    }
     const field: string = this.askField;
-    this.addMessages = this.addMessages.concat([new ChatItem('user', value)]);
+    let answer: string = value.trim();
+    if (field === 'dose') {
+      const normalizedDose: string = LocalParser.normalizeDose(answer);
+      if (normalizedDose.length > 0) {
+        answer = normalizedDose;
+      }
+    } else if (field === 'frequency') {
+      const normalizedFrequency: string = LocalParser.normalizeFrequency(answer);
+      if (normalizedFrequency.length > 0) {
+        answer = normalizedFrequency;
+      }
+    }
+    this.userInput = '';
+    this.addMessages = this.addMessages.concat([new ChatItem('user', answer)]);
     this.agentBusy = true;
     this.addStep = 'thinking';
     this.askField = '';
-    const reply: AgentReply = AgentService.answerField(this.draft, field, value, this.meds, this.agentMode);
+    const reply: AgentReply = AgentService.answerField(this.draft, field, answer, this.meds, this.agentMode);
     this.applyReply(reply);
     this.agentBusy = false;
     this.scrollChatToBottom();
@@ -323,10 +401,11 @@ struct Index {
     const medication: Medication = this.draft.toMedication();
     this.meds = this.meds.filter((item: Medication): boolean => item.id !== medication.id).concat([medication]);
     this.addMessages = this.addMessages.concat([new ChatItem('user', '对的，加入')]);
+    const timesDescription: string = this.medScheduleText(medication);
     this.addMessages = this.addMessages.concat([
       new ChatItem('ai', medication.custom ?
         '加好了，已标注为医生特别交代，之后会按这个用法提醒您。' :
-        '加好了，已和说明书核对。到点会提醒您，直接在提醒里点“知道了”就行。')
+        '加好了，已和说明书核对，会按「' + timesDescription + '」提醒您。到点直接在提醒里点“知道了”就行。')
     ]);
     this.addStep = 'done';
     this.persistState();
@@ -335,19 +414,23 @@ struct Index {
   }
 
   private async scheduleDailyForMed(med: Medication): Promise<void> {
-    if (!/^\d{2}:\d{2}$/.test(med.time)) {
-      return;
-    }
-    try {
-      const reminderId: number = await NotificationService.scheduleDailyReminder(med);
-      if (reminderId > 0) {
-        this.meds = this.meds.map((item: Medication): Medication =>
-          item.id === med.id ? item.cloneWithReminder(reminderId) : item);
-        this.persistState();
+    const nextSlots: DoseSlot[] = [];
+    for (let i = 0; i < med.slots.length; i++) {
+      const slot: DoseSlot = med.slots[i];
+      let reminderId: number = slot.reminderId;
+      try {
+        const scheduled: number = await NotificationService.scheduleDailyReminder(med, slot);
+        if (scheduled > 0) {
+          reminderId = scheduled;
+        }
+      } catch (error) {
+        // 用户尚未开启通知时静默失败；点击“提醒”时会再次申请并给出应用内兜底。
       }
-    } catch (error) {
-      // 用户尚未开启通知时静默失败；点击“提醒”时会再次申请并给出应用内兜底。
+      nextSlots.push(new DoseSlot(slot.time, slot.period, slot.taken, reminderId));
     }
+    this.meds = this.meds.map((item: Medication): Medication =>
+      item.id === med.id ? item.cloneWithSlots(nextSlots) : item);
+    this.persistState();
   }
 
   private cancelAdd(): void {
@@ -418,7 +501,9 @@ struct Index {
   private async clearDemoData(): Promise<void> {
     const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
     for (let i = 0; i < this.meds.length; i++) {
-      await NotificationService.cancel(this.meds[i].reminderId);
+      for (let j = 0; j < this.meds[i].slots.length; j++) {
+        await NotificationService.cancel(this.meds[i].slots[j].reminderId);
+      }
     }
     await NotificationService.cancel(this.demoReminderId);
     await NotificationService.cancelPublished(this.demoReminderId);
@@ -435,51 +520,52 @@ struct Index {
   private defaultMeds(): Medication[] {
     return [
       new Medication('amlodipine', '苯磺酸氨氯地平片', '降压药', '1 片', '每天 1 次',
-        '08:00', '早上', '饭后', '说明书核对', false, true, -1),
+        '饭后', '说明书核对', false, [new DoseSlot('08:00', '早上', true, -1)]),
       new Medication('aspirin', '阿司匹林肠溶片', '抗血小板', '1 片', '每天 1 次',
-        '21:00', '睡前', '餐前', '说明书核对', false, false, -1)
+        '餐前', '说明书核对', false, [new DoseSlot('21:00', '睡前', false, -1)])
     ];
   }
 
   private async triggerDemoReminder(): Promise<void> {
-    const med: Medication | null = this.firstPendingMed();
-    if (med === null) {
+    const entry: DoseEntry | null = this.firstPendingEntry();
+    if (entry === null) {
       this.showToast('今天的药都吃完啦，没有待提醒的');
       return;
     }
     const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
     const enabled: boolean = await NotificationService.ensurePermission(context);
     if (!enabled) {
-      this.showInAppReminder(med);
+      this.showInAppReminder(entry);
       this.showToast('系统通知未开启，已用应用内提醒演示');
       return;
     }
     try {
-      this.demoReminderId = await NotificationService.scheduleDemoReminder(med, 5);
+      this.demoReminderId = await NotificationService.scheduleDemoReminder(entry.med, entry.slot, 5);
       this.showToast('5 秒后会弹出系统提醒');
     } catch (error) {
       hilog.error(0x0000, 'BieCuoCuo', 'publishReminder failed: %{public}s', JSON.stringify(error));
       this.showToast('5 秒后会弹出系统通知');
       setTimeout(() => {
-        NotificationService.publishNow(med, 62002).then((id: number) => {
+        NotificationService.publishNow(entry.med, entry.slot, 62002).then((id: number) => {
           this.demoReminderId = id;
         }).catch((publishError: Object) => {
           hilog.error(0x0000, 'BieCuoCuo', 'publish notification failed: %{public}s', JSON.stringify(publishError));
-          this.showInAppReminder(med);
+          this.showInAppReminder(entry);
         });
       }, 5000);
     }
   }
 
-  private showInAppReminder(med: Medication): void {
-    this.reminderMedId = med.id;
-    this.reminderTitle = '该吃' + med.period + '的药了';
-    this.reminderBody = med.name + ' · ' + med.dose + ' · ' + med.timing;
+  private showInAppReminder(entry: DoseEntry): void {
+    this.reminderMedId = entry.med.id;
+    this.reminderSlotIndex = entry.slotIndex;
+    this.reminderTitle = '该吃' + entry.slot.period + '的药了';
+    this.reminderBody = entry.med.name + ' · ' + entry.med.dose + ' · ' + entry.med.timing;
     this.inAppReminderVisible = true;
   }
 
   private markReminderTaken(): void {
-    this.toggleMedTaken(this.reminderMedId);
+    this.toggleSlotTaken(this.reminderMedId, this.reminderSlotIndex);
     this.inAppReminderVisible = false;
   }
 
@@ -515,8 +601,61 @@ struct Index {
     return this.draft === null ? '' : this.draft.timing;
   }
 
-  private draftPeriod(): string {
-    return this.draft === null ? '' : this.draft.period;
+  private draftPeriodsText(): string {
+    if (this.draft === null || this.draft.periods.length === 0) {
+      return '';
+    }
+    return this.draft.periods.map((period: string): string => {
+      return period + ' ' + timeForPeriod(period);
+    }).join('、');
+  }
+
+  private doseOptionsForDraft(): string[] {
+    if (this.draft === null) {
+      return ['半片', '1 片', '2 片'];
+    }
+    const guide: MedicationGuide | null = DrugGuideRepository.findByKey(this.draft.guideKey);
+    if (guide !== null && guide.allowedDoses.length > 0) {
+      return guide.allowedDoses;
+    }
+    return ['半片', '1 片', '2 片'];
+  }
+
+  private scheduleOptionsForDraft(): string[] {
+    const count: number = LocalParser.frequencyCount(this.draftFrequency());
+    if (count <= 1) {
+      return ['早上', '中午', '下午', '晚上', '睡前'];
+    }
+    if (count === 2) {
+      return ['早上、晚上', '早上、中午', '中午、晚上', '早上、睡前'];
+    }
+    if (count === 3) {
+      return ['早上、中午、晚上', '早上、中午、睡前', '中午、晚上、睡前'];
+    }
+    return ['早上、中午、晚上、睡前'];
+  }
+
+  private medScheduleText(med: Medication): string {
+    if (med.slots.length === 0) {
+      return '按医嘱';
+    }
+    return med.slots.map((slot: DoseSlot): string => {
+      return slot.period + ' ' + slot.time;
+    }).join('、');
+  }
+
+  private composerHint(): string {
+    if (this.addStep === 'input') {
+      return '直接说，比如：999 感冒灵，一天三次';
+    }
+    if (this.addStep === 'askField') {
+      return '也可以打字：1 袋 / 一日两次 / 早上、中午、晚上';
+    }
+    return '点上面的选项就行';
+  }
+
+  private composerEnabled(): boolean {
+    return (this.addStep === 'input' || this.addStep === 'askField') && !this.agentBusy;
   }
 
   private draftName(): string {
@@ -619,12 +758,12 @@ struct Index {
           .width('100%')
           .height(8)
           .margin({ top: 10 })
-          Text('已完成 ' + this.completedCount().toString() + ' / ' + this.meds.length.toString())
+          Text('已完成 ' + this.completedCount().toString() + ' / ' + this.totalDoseCount().toString())
             .fontSize(13)
             .fontColor(AppColors.MUTED)
-          Text(this.completedCount() === this.meds.length ?
+          Text(this.completedCount() === this.totalDoseCount() ?
             '今天的药都按时吃完啦，真不错。' :
-            '还有 ' + (this.meds.length - this.completedCount()).toString() + ' 次药没吃，别着急，到点会提醒您。')
+            '还有 ' + (this.totalDoseCount() - this.completedCount()).toString() + ' 次药没吃，别着急，到点会提醒您。')
             .fontSize(14)
             .fontColor(AppColors.MUTED)
             .lineHeight(21)
@@ -634,9 +773,9 @@ struct Index {
         .width('100%')
 
         Column({ space: 14 }) {
-          ForEach(this.sortedMeds(), (med: Medication) => {
-            this.DoseRow(med)
-          }, (med: Medication) => this.medRenderKey(med))
+          ForEach(this.timelineEntries(), (entry: DoseEntry) => {
+            this.DoseRow(entry)
+          }, (entry: DoseEntry) => entry.key())
         }
         .width('100%')
 
@@ -714,14 +853,14 @@ struct Index {
   }
 
   @Builder
-  DoseRow(med: Medication) {
+  DoseRow(entry: DoseEntry) {
     Row({ space: 10 }) {
       Column({ space: 3 }) {
-        Text(med.time)
+        Text(entry.slot.time)
           .fontSize(16)
           .fontWeight(FontWeight.Bold)
-          .fontColor(med.taken ? AppColors.MUTED : AppColors.TEXT)
-        Text(med.period)
+          .fontColor(entry.slot.taken ? AppColors.MUTED : AppColors.TEXT)
+        Text(entry.slot.period)
           .fontSize(12)
           .fontColor(AppColors.MUTED)
       }
@@ -729,7 +868,7 @@ struct Index {
       .alignItems(HorizontalAlign.End)
 
       Column({ space: 4 }) {
-        if (this.nextMedId() === med.id) {
+        if (this.nextEntryKey() === entry.key()) {
           Text('下一次')
             .fontSize(11)
             .fontWeight(FontWeight.Medium)
@@ -738,16 +877,16 @@ struct Index {
             .padding({ left: 8, right: 8, top: 2, bottom: 2 })
             .borderRadius(12)
         }
-        Text(med.name)
+        Text(entry.med.name)
           .fontSize(17)
           .fontWeight(FontWeight.Medium)
-          .fontColor(med.taken ? AppColors.MUTED : AppColors.TEXT)
+          .fontColor(entry.slot.taken ? AppColors.MUTED : AppColors.TEXT)
           .width('100%')
-        Text(med.dose + ' · ' + med.frequency + ' · ' + med.timing)
+        Text(entry.med.dose + ' · ' + entry.med.frequency + ' · ' + entry.med.timing)
           .fontSize(13)
           .fontColor(AppColors.MUTED)
           .width('100%')
-        if (med.custom) {
+        if (entry.med.custom) {
           Text('医生特别交代 · 已确认')
             .fontSize(11)
             .fontWeight(FontWeight.Medium)
@@ -761,31 +900,31 @@ struct Index {
       .alignItems(HorizontalAlign.Start)
 
       Column({ space: 3 }) {
-        Button(med.taken ? '✓' : '')
+        Button(entry.slot.taken ? '✓' : '')
           .type(ButtonType.Circle)
           .width(44)
           .height(44)
           .fontSize(22)
           .fontWeight(FontWeight.Bold)
-          .fontColor(med.taken ? AppColors.ON_PRIMARY : AppColors.PRIMARY)
-          .backgroundColor(med.taken ? AppColors.PRIMARY : Color.Transparent)
+          .fontColor(entry.slot.taken ? AppColors.ON_PRIMARY : AppColors.PRIMARY)
+          .backgroundColor(entry.slot.taken ? AppColors.PRIMARY : Color.Transparent)
           .border({ width: 2, color: AppColors.PRIMARY })
           .onClick(() => {
-            this.toggleMedTaken(med.id);
+            this.toggleSlotTaken(entry.med.id, entry.slotIndex);
           })
-        Text(med.taken ? '已服用' : '打卡')
+        Text(entry.slot.taken ? '已服用' : '打卡')
           .fontSize(11)
-          .fontColor(med.taken ? AppColors.MUTED : AppColors.PRIMARY)
+          .fontColor(entry.slot.taken ? AppColors.MUTED : AppColors.PRIMARY)
       }
       .width(50)
       .alignItems(HorizontalAlign.Center)
     }
     .width('100%')
     .padding(14)
-    .backgroundColor(med.taken ? AppColors.SURFACE_2 : AppColors.SURFACE)
+    .backgroundColor(entry.slot.taken ? AppColors.SURFACE_2 : AppColors.SURFACE)
     .border({
-      width: this.nextMedId() === med.id ? 2 : 1,
-      color: this.nextMedId() === med.id ? AppColors.PRIMARY : AppColors.BORDER
+      width: this.nextEntryKey() === entry.key() ? 2 : 1,
+      color: this.nextEntryKey() === entry.key() ? AppColors.PRIMARY : AppColors.BORDER
     })
     .borderRadius(20)
     .alignItems(VerticalAlign.Center)
@@ -830,7 +969,7 @@ struct Index {
               Text('每次 ' + med.dose + ' · ' + med.timing)
                 .fontSize(13)
                 .fontColor(AppColors.MUTED)
-              Text(med.period + ' ' + med.time + ' · ' + med.frequency)
+              Text(this.medScheduleText(med) + ' · ' + med.frequency)
                 .fontSize(13)
                 .fontColor(AppColors.MUTED)
               Text(med.custom ? '医生特别交代 · 已确认' : '已核对说明书')
@@ -1055,6 +1194,9 @@ struct Index {
         Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap }) {
           this.QuickText('阿托伐他汀，晚上一片')
           this.QuickText('阿托伐他汀，一天三次')
+          this.QuickText('999 感冒灵，一天三次')
+          this.QuickText('蒲地蓝，一天三次')
+          this.QuickText('布洛芬混悬液')
           this.QuickText('感冒灵和泰诺能同吃吗')
         }
         .width('100%')
@@ -1066,20 +1208,20 @@ struct Index {
           .width('100%')
         Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap }) {
           if (this.askField === 'dose') {
-            this.QuickText('1 片')
-            this.QuickText('2 片')
-            this.QuickText('半片')
+            ForEach(this.doseOptionsForDraft(), (option: string) => {
+              this.QuickText(option)
+            }, (option: string) => option)
           }
           if (this.askField === 'frequency') {
             this.QuickText('每天 1 次')
             this.QuickText('每天 2 次')
             this.QuickText('每天 3 次')
+            this.QuickText('每天 4 次')
           }
-          if (this.askField === 'time') {
-            this.QuickText('早上')
-            this.QuickText('中午')
-            this.QuickText('晚上')
-            this.QuickText('睡前')
+          if (this.askField === 'schedule') {
+            ForEach(this.scheduleOptionsForDraft(), (option: string) => {
+              this.QuickText(option)
+            }, (option: string) => option)
           }
           if (this.askField === 'meal') {
             this.QuickText('饭前')
@@ -1120,7 +1262,7 @@ struct Index {
   ChatComposer() {
     Row({ space: 8 }) {
       TextInput({
-        placeholder: this.addStep === 'input' ? '直接说，比如：阿托伐他汀，晚上一片' : '点上面的选项就行',
+        placeholder: this.composerHint(),
         text: this.userInput
       })
         .layoutWeight(1)
@@ -1131,7 +1273,7 @@ struct Index {
         .border({ width: 1, color: AppColors.BORDER })
         .borderRadius(25)
         .padding({ left: 16, right: 16 })
-        .enabled(this.addStep === 'input' && !this.agentBusy)
+        .enabled(this.composerEnabled())
         .onChange((value: string) => {
           this.userInput = value;
         })
@@ -1146,7 +1288,7 @@ struct Index {
         .fontColor(AppColors.ON_PRIMARY)
         .backgroundColor(AppColors.PRIMARY)
         .borderRadius(25)
-        .enabled(this.addStep === 'input' && !this.agentBusy)
+        .enabled(this.composerEnabled())
         .onClick(() => {
           this.sendUserInput();
         })
@@ -1348,7 +1490,7 @@ struct Index {
         Divider().strokeWidth(1).color(AppColors.BORDER)
         this.InfoRow('多久一次', this.draftFrequency())
         Divider().strokeWidth(1).color(AppColors.BORDER)
-        this.InfoRow('什么时候', this.draftPeriod())
+        this.InfoRow('什么时候', this.draftPeriodsText())
         Divider().strokeWidth(1).color(AppColors.BORDER)
         this.InfoRow('饭前饭后', this.draftTiming())
         Divider().strokeWidth(1).color(AppColors.BORDER)

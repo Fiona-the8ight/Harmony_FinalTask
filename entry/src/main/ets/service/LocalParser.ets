@@ -8,7 +8,7 @@ export class LocalParser {
     const isCombinationQuestion: boolean = normalized.includes('一起') ||
       normalized.includes('同吃') || normalized.includes('同时') ||
       normalized.includes('能喝') || normalized.includes('能吃') ||
-      normalized.includes('混着');
+      normalized.includes('同服') || normalized.includes('混着');
 
     if (isCombinationQuestion || guides.length >= 2) {
       const names: string[] = [];
@@ -37,48 +37,79 @@ export class LocalParser {
       timeOfDay, mealTiming);
   }
 
-  static extractDose(text: string): string {
-    const match: RegExpMatchArray | null = text.match(/([0-9一二两三四半])\s*(片|粒|袋|毫升|ml)/);
+  static normalizeDose(text: string): string {
+    const normalized: string = text.trim().replace(/\s+/g, '').replace(/ml/gi, '毫升');
+    const match: RegExpMatchArray | null = normalized.match(
+      /([0-9]+(?:\.[0-9]+)?|[一二两三四五六七八九十半])(?:小)?(片|粒|袋|支|瓶|毫升|勺|滴|喷|贴|丸|包|量杯|杯|格)/);
     if (match === null) {
       return '';
     }
     const amount: string = LocalParser.numberValue(match[1]);
-    const unit: string = match[2].toLowerCase() === 'ml' ? '毫升' : match[2];
     if (amount === '半') {
-      return '半片';
+      return '半' + match[2];
     }
-    return amount + ' ' + unit;
+    return amount + ' ' + match[2];
+  }
+
+  static normalizeFrequency(text: string): string {
+    let normalized: string = text.trim().replace(/\s+/g, '')
+      .replace(/每日|一日|一天/g, '每天');
+    normalized = normalized.replace(/[一二两三四五六七八九十]/g, (ch: string): string =>
+      LocalParser.numberValue(ch));
+    if (normalized.includes('早晚各') || normalized.includes('早晚一次')) {
+      return '每天 2 次';
+    }
+    if (normalized.includes('早中晚各') || normalized.includes('早中晚一次')) {
+      return '每天 3 次';
+    }
+    const match: RegExpMatchArray | null = normalized.match(/每天(\d+)(?:次|回)/);
+    if (match !== null) {
+      return '每天 ' + match[1] + ' 次';
+    }
+    const shortMatch: RegExpMatchArray | null = normalized.match(/^(\d+)(?:次|回)$/);
+    if (shortMatch !== null) {
+      return '每天 ' + shortMatch[1] + ' 次';
+    }
+    return '';
+  }
+
+  static frequencyCount(frequency: string): number {
+    const match: RegExpMatchArray | null = frequency.match(/(\d+)\s*次/);
+    if (match === null) {
+      return 0;
+    }
+    return parseInt(match[1], 10);
+  }
+
+  static parsePeriods(text: string): string[] {
+    const periods: string[] = ['早上', '中午', '下午', '晚上', '睡前'];
+    const found: string[] = [];
+    for (let i = 0; i < periods.length; i++) {
+      if (text.includes(periods[i])) {
+        found.push(periods[i]);
+      }
+    }
+    if (found.length === 0) {
+      if (text.includes('早中晚')) {
+        return ['早上', '中午', '晚上'];
+      }
+      if (text.includes('早晚')) {
+        return ['早上', '晚上'];
+      }
+    }
+    return found;
+  }
+
+  static extractDose(text: string): string {
+    return LocalParser.normalizeDose(text);
   }
 
   static extractFrequency(text: string): string {
-    if (text.includes('早晚各') || text.includes('早晚一次')) {
-      return '每天 2 次';
-    }
-    const match: RegExpMatchArray | null =
-      text.match(/(?:每天|每日|一日|一天)([0-9一二两三四])\s*(?:次|回)/);
-    if (match === null) {
-      return '';
-    }
-    return '每天 ' + LocalParser.numberValue(match[1]) + ' 次';
+    return LocalParser.normalizeFrequency(text);
   }
 
   static extractTimeOfDay(text: string): string {
-    if (text.includes('睡前') || text.includes('临睡')) {
-      return '睡前';
-    }
-    if (text.includes('晚上') || text.includes('晚间')) {
-      return '晚上';
-    }
-    if (text.includes('中午') || text.includes('午间')) {
-      return '中午';
-    }
-    if (text.includes('早上') || text.includes('早晨') || text.includes('上午')) {
-      return '早上';
-    }
-    if (text.includes('下午')) {
-      return '下午';
-    }
-    return '';
+    return LocalParser.parsePeriods(text).join('、');
   }
 
   static extractMealTiming(text: string): string {
@@ -110,6 +141,24 @@ export class LocalParser {
     }
     if (value === '四') {
       return '4';
+    }
+    if (value === '五') {
+      return '5';
+    }
+    if (value === '六') {
+      return '6';
+    }
+    if (value === '七') {
+      return '7';
+    }
+    if (value === '八') {
+      return '8';
+    }
+    if (value === '九') {
+      return '9';
+    }
+    if (value === '十') {
+      return '10';
     }
     return value;
   }

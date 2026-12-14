@@ -55,12 +55,28 @@ export class AgentService {
                      meds: Medication[], mode: string): AgentReply {
     const next: DraftMedication = draft.clone();
     if (field === 'dose') {
-      next.dose = value;
+      const normalizedDose: string = LocalParser.normalizeDose(value);
+      if (normalizedDose.length === 0) {
+        return AgentService.askAgain(draft, 'dose',
+          '没太看懂这个用量。您可以直接点下面的选项，或者像药盒上那样写，例如“1 袋”“1 支”“5 毫升”。', mode);
+      }
+      next.dose = normalizedDose;
     } else if (field === 'frequency') {
-      next.frequency = value;
-    } else if (field === 'time') {
-      next.period = value;
-      next.time = AgentService.reminderTime(value);
+      const normalizedFrequency: string = LocalParser.normalizeFrequency(value);
+      if (normalizedFrequency.length === 0) {
+        return AgentService.askAgain(draft, 'frequency',
+          '一天吃几次？可以直接点下面的 1 次、2 次、3 次、4 次，也可以输入“一日两次”这样的话。', mode);
+      }
+      next.frequency = normalizedFrequency;
+    } else if (field === 'schedule') {
+      const periods: string[] = LocalParser.parsePeriods(value);
+      const expected: number = LocalParser.frequencyCount(next.frequency);
+      if (periods.length === 0 || (expected > 0 && periods.length !== expected)) {
+        return AgentService.askAgain(draft, 'schedule',
+          '您说的是每天 ' + expected.toString() + ' 次，需要选 ' + expected.toString() +
+            ' 个时间点。请点下面最接近的一组，或按“早上、中午、晚上”这样输入。', mode);
+      }
+      next.periods = periods;
     } else if (field === 'meal') {
       next.timing = value;
     }
@@ -105,8 +121,8 @@ export class AgentService {
 
     if (intent.intent !== 'add_medication') {
       return AgentService.textReply(
-        '我还没听清要加什么药。您可以直接说：“阿托伐他汀钙片，晚上吃一片”，' +
-          '或者问：“感冒灵和泰诺能一起吃吗？”',
+        '我还没听清要加什么药。您可以直接说：“阿托伐他汀，晚上一片”，' +
+          '“999 感冒灵，一天三次”，或者问：“感冒灵和泰诺能一起吃吗？”',
         mode);
     }
 
@@ -121,8 +137,8 @@ export class AgentService {
 
     for (let i = 0; i < meds.length; i++) {
       if (meds[i].id === fallbackGuide.key) {
-        const summary: string = meds[i].name + '：' + meds[i].period + ' ' + meds[i].time +
-          '，' + meds[i].dose + '，' + meds[i].timing + '。';
+        const summary: string = meds[i].name + '：' + AgentService.scheduleSummary(meds[i]) +
+          '，每次 ' + meds[i].dose + '，' + meds[i].timing + '，' + meds[i].frequency + '。';
         return new AgentReply('already',
           '这个药您已经在药单里了，不用重复加。' + summary,
           mode, '', null, fallbackGuide.name, fallbackGuide.usualDose,
@@ -130,22 +146,20 @@ export class AgentService {
       }
     }
 
+    const dose: string = AgentService.normalizeOrRaw(intent.dose, true);
+    const frequency: string = AgentService.normalizeOrRaw(intent.frequency, false);
+    const periods: string[] = LocalParser.parsePeriods(intent.timeOfDay);
     const draft: DraftMedication = new DraftMedication(
       fallbackGuide.key,
       fallbackGuide.name,
       fallbackGuide.shortName,
-      intent.dose,
-      intent.frequency,
-      '',
-      '',
-      intent.mealTiming,
+      dose,
+      frequency,
+      periods,
+      AgentService.normalizeMeal(intent.mealTiming),
       false,
       '说明书核对'
     );
-    if (intent.timeOfDay.length > 0) {
-      draft.period = intent.timeOfDay;
-      draft.time = AgentService.reminderTime(intent.timeOfDay);
-    }
 
     if (AgentService.hasMismatch(draft)) {
       return AgentService.mismatchReply(draft, meds, mode);
@@ -161,27 +175,41 @@ export class AgentService {
 
     if (draft.dose.length === 0) {
       return new AgentReply('askField',
-        '好，药名我记住了。您一次吃几片？可以看药盒或处方上的字。',
+        '好，药名我记住了。您一次吃多少？可以是半片、1 片、1 袋、1 粒、1 支，' +
+          '或者按量杯刻度写多少毫升。看药盒上怎么写的就怎么选，也可以直接打字。',
         mode, 'dose', draft, guide.name, guide.usualDose, guide.usualFrequency, guide.timingNote, '');
     }
     if (draft.frequency.length === 0) {
       return new AgentReply('askField',
-        '医生让您每天吃几次？',
+        '医生让您每天吃几次？一天 2 次、3 次都有可能，点下面最接近的，或直接输入“一日两次”。',
         mode, 'frequency', draft, guide.name, guide.usualDose, guide.usualFrequency, guide.timingNote, '');
     }
-    if (draft.time.length === 0) {
-      return new AgentReply('askField',
-        '一般是早上、中午、下午、晚上还是睡前吃？',
-        mode, 'time', draft, guide.name, guide.usualDose, guide.usualFrequency, guide.timingNote, '');
+    if (draft.periods.length === 0) {
+      const count: number = LocalParser.frequencyCount(draft.frequency);
+      const prompt: string = count <= 1 ?
+        '一般是早上、中午、下午、晚上还是睡前吃？' :
+        '一天 ' + count.toString() + ' 次，您一般安排在什么时候？点下面最接近的一组，或直接输入。';
+      return new AgentReply('askField', prompt, mode, 'schedule', draft,
+        guide.name, guide.usualDose, guide.usualFrequency, guide.timingNote, '');
     }
     if (draft.timing.length === 0) {
       return new AgentReply('askField',
-        '医生有没有交代饭前吃、饭后吃，还是没特别交代？',
+        '医生有没有交代饭前吃、饭后吃、随餐，还是没特别交代？',
         mode, 'meal', draft, guide.name, guide.usualDose, guide.usualFrequency, guide.timingNote, '');
     }
     return new AgentReply('confirm',
       '我按说明书和您说的内容记好了，请看一眼对不对。',
       mode, '', draft, guide.name, guide.usualDose, guide.usualFrequency, guide.timingNote, '');
+  }
+
+  private static askAgain(draft: DraftMedication, field: string, message: string, mode: string): AgentReply {
+    const guide: MedicationGuide | null = DrugGuideRepository.findByKey(draft.guideKey);
+    const guideName: string = guide === null ? '' : guide.name;
+    const guideDose: string = guide === null ? '' : guide.usualDose;
+    const guideFrequency: string = guide === null ? '' : guide.usualFrequency;
+    const guideNote: string = guide === null ? '' : guide.timingNote;
+    return new AgentReply('askField', message, mode, field, draft, guideName, guideDose, guideFrequency,
+      guideNote, '');
   }
 
   private static mismatchReply(draft: DraftMedication, meds: Medication[], mode: string): AgentReply {
@@ -199,14 +227,93 @@ export class AgentService {
     if (guide === null || draft.custom) {
       return false;
     }
-    if (draft.dose.length > 0 && !AgentService.sameDose(guide.usualDose, draft.dose)) {
+    if (draft.dose.length > 0 && !AgentService.doseAllowed(guide, draft.dose)) {
       return true;
     }
-    if (draft.frequency.length > 0 && guide.usualFrequency !== '按说明书' &&
-      !AgentService.sameFrequency(guide.usualFrequency, draft.frequency)) {
+    if (draft.frequency.length > 0 && !AgentService.frequencyAllowed(guide, draft.frequency)) {
       return true;
     }
     return false;
+  }
+
+  private static doseAllowed(guide: MedicationGuide, claimed: string): boolean {
+    for (let i = 0; i < guide.allowedDoses.length; i++) {
+      if (AgentService.sameDoseValue(guide.allowedDoses[i], claimed)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static sameDoseValue(allowed: string, claimed: string): boolean {
+    const claimedNorm: string = LocalParser.normalizeDose(claimed);
+    if (claimedNorm.length === 0) {
+      return false;
+    }
+    if (LocalParser.normalizeDose(allowed) === claimedNorm) {
+      return true;
+    }
+    const mainText: string = allowed.replace(/[（(][^）)]*[）)]/g, '');
+    if (LocalParser.normalizeDose(mainText) === claimedNorm) {
+      return true;
+    }
+    const paren: RegExpMatchArray | null = allowed.match(/[（(]([^）)]+)[）)]/);
+    if (paren !== null && LocalParser.normalizeDose(paren[1]) === claimedNorm) {
+      return true;
+    }
+    const claimedMain: string = claimed.replace(/[（(][^）)]*[）)]/g, '');
+    return LocalParser.normalizeDose(claimedMain) === LocalParser.normalizeDose(allowed);
+  }
+
+  private static frequencyAllowed(guide: MedicationGuide, claimed: string): boolean {
+    const claimedNorm: string = LocalParser.normalizeFrequency(claimed);
+    if (claimedNorm.length === 0) {
+      return false;
+    }
+    for (let i = 0; i < guide.allowedFrequencies.length; i++) {
+      const allowedNorm: string = LocalParser.normalizeFrequency(guide.allowedFrequencies[i]);
+      if (allowedNorm === claimedNorm) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static normalizeOrRaw(value: string, isDose: boolean): string {
+    const trimmed: string = value.trim();
+    if (trimmed.length === 0) {
+      return '';
+    }
+    const normalized: string = isDose ? LocalParser.normalizeDose(trimmed) : LocalParser.normalizeFrequency(trimmed);
+    return normalized.length > 0 ? normalized : trimmed;
+  }
+
+  private static normalizeMeal(value: string): string {
+    if (value.includes('饭前') || value.includes('餐前')) {
+      return '饭前';
+    }
+    if (value.includes('饭后') || value.includes('餐后')) {
+      return '饭后';
+    }
+    if (value.includes('随餐')) {
+      return '随餐';
+    }
+    if (value.includes('没特别') || value.includes('未特别') || value.includes('不记得') ||
+      value.includes('忘了') || value.includes('都行')) {
+      return '未特别交代';
+    }
+    return value;
+  }
+
+  private static scheduleSummary(med: Medication): string {
+    if (med.slots.length === 0) {
+      return '按医嘱';
+    }
+    const parts: string[] = [];
+    for (let i = 0; i < med.slots.length; i++) {
+      parts.push(med.slots[i].period + ' ' + med.slots[i].time);
+    }
+    return parts.join('、');
   }
 
   private static resolveGuides(intent: IntentResult, text: string): MedicationGuide[] {
@@ -235,34 +342,6 @@ export class AgentService {
       }
     }
     return -1;
-  }
-
-  private static sameDose(left: string, right: string): boolean {
-    return left.replace(/\s+/g, '') === right.replace(/\s+/g, '');
-  }
-
-  private static sameFrequency(left: string, right: string): boolean {
-    const normalize = (value: string): string => value.replace(/每日|一日/g, '每天').replace(/\s+/g, '');
-    return normalize(left) === normalize(right);
-  }
-
-  private static reminderTime(period: string): string {
-    if (period === '早上') {
-      return '08:00';
-    }
-    if (period === '中午') {
-      return '12:00';
-    }
-    if (period === '下午') {
-      return '16:00';
-    }
-    if (period === '晚上') {
-      return '20:00';
-    }
-    if (period === '睡前') {
-      return '21:00';
-    }
-    return '按医嘱';
   }
 
   private static textReply(message: string, mode: string): AgentReply {
