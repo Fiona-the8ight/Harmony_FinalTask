@@ -1,4 +1,5 @@
 import { http } from '@kit.NetworkKit';
+import { hilog } from '@kit.PerformanceAnalysisKit';
 import { IntentResult } from '../model/Medication';
 
 const DEEPSEEK_URL: string = 'https://api.deepseek.com/chat/completions';
@@ -43,6 +44,13 @@ interface ResponseChoice {
 
 interface ResponseBody {
   choices: ResponseChoice[];
+  usage?: ResponseUsage;
+}
+
+interface ResponseUsage {
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
 }
 
 interface IntentPayload {
@@ -111,6 +119,11 @@ export class DeepSeekService {
       const completion: ResponseBody = JSON.parse(raw) as ResponseBody;
       if (completion.choices.length === 0) {
         throw new Error('EMPTY_CHOICE');
+      }
+      if (completion.usage !== undefined) {
+        hilog.info(0x0000, 'BieCuoCuo',
+          'DeepSeek usage: prompt=%{public}d completion=%{public}d total=%{public}d',
+          completion.usage.prompt_tokens, completion.usage.completion_tokens, completion.usage.total_tokens);
       }
       const content: string = completion.choices[0].message.content.trim();
       if (content.length === 0) {

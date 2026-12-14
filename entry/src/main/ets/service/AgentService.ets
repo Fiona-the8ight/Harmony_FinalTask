@@ -14,6 +14,12 @@ export class AgentService {
           names.push(meds[i].name);
         }
         intent = await DeepSeekService.parseIntent(text, apiKey, names);
+        if (intent.intent === 'unknown') {
+          const localIntent: IntentResult = LocalParser.parse(text);
+          if (localIntent.intent !== 'unknown') {
+            intent = localIntent;
+          }
+        }
         mode = 'online';
       } catch (error) {
         intent = LocalParser.parse(text);

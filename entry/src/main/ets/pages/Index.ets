@@ -170,6 +170,9 @@ struct Index {
     if (!changed) {
       return;
     }
+    if (this.completedCount() === this.meds.length) {
+      NotificationService.cancelPublished(62002);
+    }
     this.persistState();
     const allDone: boolean = this.completedCount() === this.meds.length;
     this.showToast(allDone ? '今天的药都吃完啦，真不错' : '已更新：' + changedName);
@@ -419,6 +422,7 @@ struct Index {
     }
     await NotificationService.cancel(this.demoReminderId);
     await NotificationService.cancelPublished(this.demoReminderId);
+    await NotificationService.cancelPublished(62002);
     this.demoReminderId = -1;
     this.meds = this.defaultMeds();
     this.questions = [];
