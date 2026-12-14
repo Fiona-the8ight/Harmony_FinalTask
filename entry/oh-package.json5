@@ -1,0 +1,9 @@
+{
+  "name": "entry",
+  "version": "1.0.0",
+  "description": "别吃错应用主模块",
+  "main": "",
+  "author": "",
+  "license": "",
+  "dependencies": {}
+}

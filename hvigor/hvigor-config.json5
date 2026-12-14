@@ -1,0 +1,10 @@
+{
+  "modelVersion": "26.0.1",
+  "dependencies": {},
+  "execution": {},
+  "logging": {},
+  "debugging": {},
+  "nodeOptions": {
+    "maxOldSpaceSize": 8192
+  }
+}

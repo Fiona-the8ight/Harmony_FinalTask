@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "别吃错应用主模块"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "医嘱核对与用药提醒"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "别吃错"
+    }
+  ]
+}

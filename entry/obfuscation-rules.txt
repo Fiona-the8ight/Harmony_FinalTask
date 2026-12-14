@@ -1,0 +1,5 @@
+# 本课程原型默认关闭混淆（见 build-profile.json5 的 enable: false）
+-enable-property-obfuscation
+-enable-toplevel-obfuscation
+-enable-filename-obfuscation
+-enable-export-obfuscation

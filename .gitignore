@@ -1,0 +1,20 @@
+# HarmonyOS / DevEco Studio build outputs & caches
+/.hvigor/
+/.hvigor_user/
+/.idea/
+/.preview/
+/build/
+/entry/build/
+/entry/.preview/
+/node_modules/
+/oh_modules/
+/entry/oh_modules/
+local.properties
+
+# Local-only secrets (never commit API keys)
+/entry/src/main/resources/rawfile/dev_secrets.json
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.log
