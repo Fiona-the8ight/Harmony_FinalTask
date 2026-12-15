@@ -2,7 +2,7 @@
   "string": [
     {
       "name": "module_desc",
-      "value": "别吃错应用主模块"
+      "value": "药渐康应用主模块"
     },
     {
       "name": "EntryAbility_desc",
@@ -10,7 +10,23 @@
     },
     {
       "name": "EntryAbility_label",
-      "value": "别吃错"
+      "value": "药渐康"
+    },
+    {
+      "name": "EntryFormAbility_desc",
+      "value": "桌面下一次用药与一键打卡服务卡片"
+    },
+    {
+      "name": "EntryFormAbility_label",
+      "value": "药渐康用药卡片"
+    },
+    {
+      "name": "widget_desc",
+      "value": "展示下一次该吃的药，并可一键打卡"
+    },
+    {
+      "name": "widget_display_name",
+      "value": "下一次用药"
     }
   ]
 }

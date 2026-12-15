@@ -34,6 +34,11 @@ export default class EntryAbility extends UIAbility {
 
   onForeground(): void {
     hilog.info(DOMAIN, 'BieCuoCuo', '%{public}s', 'Ability onForeground');
+    try {
+      this.context.eventHub.emit('yaojiankang_foreground');
+    } catch (error) {
+      hilog.warn(DOMAIN, 'YaoJianKang', 'foreground event failed: %{public}s', JSON.stringify(error));
+    }
   }
 
   onBackground(): void {

@@ -10,6 +10,8 @@
 /oh_modules/
 /entry/oh_modules/
 local.properties
+/.sign/
+/dist/*.zip
 
 # Local-only secrets (never commit API keys)
 /entry/src/main/resources/rawfile/dev_secrets.json

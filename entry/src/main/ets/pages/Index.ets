@@ -1,14 +1,16 @@
 import { common } from '@kit.AbilityKit';
+import { inputMethod } from '@kit.IMEKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { AppColors, AppText } from '../common/Theme';
+import { AppColors, AppGlass, AppText } from '../common/Theme';
 import {
-  AgentReply, ChatItem, DoseSlot, DraftMedication, Medication, StoredState, timeForPeriod
+  AgentReply, ChatItem, DoseSlot, DraftMedication, IntentResult, Medication, StoredState, timeForPeriod
 } from '../model/Medication';
 import { AgentService } from '../service/AgentService';
 import { LocalParser } from '../service/LocalParser';
 import { NotificationService } from '../service/NotificationService';
 import { PinyinSearch } from '../service/PinyinSearch';
 import { StorageService } from '../service/StorageService';
+import { FormService } from '../service/FormService';
 
 class DoseEntry {
   med: Medication;
@@ -24,7 +26,7 @@ class DoseEntry {
   key(): string {
     return this.med.id + '|' + this.slotIndex.toString() + '|' + this.slot.taken.toString() + '|' +
       this.slot.reminderId.toString() + '|' + this.med.dose + '|' + this.med.frequency + '|' +
-      this.med.timing + '|' + this.slot.time + '|' + this.med.source;
+      this.med.timing + '|' + this.slot.time + '|' + this.med.source + '|' + this.med.stock.toString();
   }
 }
 
@@ -32,12 +34,7 @@ class DoseEntry {
 @Component
 struct Index {
   @State activeTab: number = 0;
-  @State meds: Medication[] = [
-    new Medication('amlodipine', '苯磺酸氨氯地平片', '降压药', '1 片', '每天 1 次',
-      '饭后', '说明书核对', false, [new DoseSlot('08:00', '早上', true, -1)]),
-    new Medication('aspirin', '阿司匹林肠溶片', '抗血小板', '1 片', '每天 1 次',
-      '餐前', '说明书核对', false, [new DoseSlot('21:00', '睡前', false, -1)])
-  ];
+  @State meds: Medication[] = [];
   @State questions: string[] = [];
   @State apiKey: string = '';
   @State apiKeyInput: string = '';
@@ -56,6 +53,7 @@ struct Index {
   @State riskDetail: string = '';
   @State agentMode: string = 'offline';
   @State agentBusy: boolean = false;
+  @State agentActivity: string = '';
   @State userInput: string = '';
   @State whyOpen: boolean = false;
   @State inAppReminderVisible: boolean = false;
@@ -65,6 +63,7 @@ struct Index {
   @State reminderBody: string = '';
   @State demoReminderId: number = -1;
   @State medSearch: string = '';
+  @State medFilter: string = '全部';
   @State showEdit: boolean = false;
   @State editMedId: string = '';
   @State editDoseIndex: number = 1;
@@ -73,6 +72,8 @@ struct Index {
   @State editFrequency: string = '';
   @State editPeriods: string[] = [];
   @State editTiming: string = '';
+  @State editStockInput: string = '';
+  @State editTagsInput: string = '';
   @State confirmDeleteVisible: boolean = false;
   @State deleteMedId: string = '';
   @State deleteSlotIndex: number = -1;
@@ -80,8 +81,24 @@ struct Index {
   @State deleteBody: string = '';
 
   private chatScroller: Scroller = new Scroller();
+  private snoozeTimer: number = -1;
 
   aboutToAppear(): void {
+    this.todayText = this.formatToday();
+    this.loadState();
+    const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    context.eventHub.on('yaojiankang_foreground', () => {
+      this.handleForegroundRefresh();
+    });
+  }
+
+  aboutToDisappear(): void {
+    this.clearSnoozeTimer();
+    const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    context.eventHub.off('yaojiankang_foreground');
+  }
+
+  private handleForegroundRefresh(): void {
     this.todayText = this.formatToday();
     this.loadState();
   }
@@ -105,13 +122,36 @@ struct Index {
     this.apiKey = stored.apiKey;
     this.agentMode = this.apiKey.trim().length > 0 ? 'online-ready' : 'offline';
     if (stored.meds.length === 0) {
+      this.meds = this.defaultMeds();
+      this.persistState();
+    } else if (stored.lastDayKey !== this.localDayKey()) {
+      this.meds = this.meds.map((med: Medication): Medication => this.resetDailyTaken(med));
       this.persistState();
     }
+    await this.syncActiveReminders();
   }
 
   private persistState(): void {
     const context: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    StorageService.save(context, new StoredState(this.meds, this.questions, this.apiKey));
+    const state: StoredState = new StoredState(this.meds, this.questions, this.apiKey, this.localDayKey());
+    StorageService.save(context, state);
+    FormService.updateAllForms(context, state);
+  }
+
+  private localDayKey(): string {
+    const now: Date = new Date();
+    const month: string = (now.getMonth() + 1).toString().padStart(2, '0');
+    const day: string = now.getDate().toString().padStart(2, '0');
+    return now.getFullYear().toString() + '-' + month + '-' + day;
+  }
+
+  private resetDailyTaken(med: Medication): Medication {
+    const freshSlots: DoseSlot[] = [];
+    for (let i = 0; i < med.slots.length; i++) {
+      const slot: DoseSlot = med.slots[i];
+      freshSlots.push(new DoseSlot(slot.time, slot.period, false, slot.reminderId));
+    }
+    return med.cloneWithSlots(freshSlots);
   }
 
   private showToast(message: string): void {
@@ -121,6 +161,9 @@ struct Index {
   private sortedMeds(): Medication[] {
     const result: Medication[] = this.meds.slice();
     result.sort((left: Medication, right: Medication): number => {
+      if (left.paused !== right.paused) {
+        return left.paused ? 1 : -1;
+      }
       return this.firstSlotRank(left) - this.firstSlotRank(right);
     });
     return result;
@@ -144,6 +187,9 @@ struct Index {
     const entries: DoseEntry[] = [];
     for (let i = 0; i < this.meds.length; i++) {
       const med: Medication = this.meds[i];
+      if (med.paused) {
+        continue;
+      }
       for (let j = 0; j < med.slots.length; j++) {
         entries.push(new DoseEntry(med, med.slots[j], j));
       }
@@ -159,13 +205,16 @@ struct Index {
       return slot.time + ':' + slot.period + ':' + slot.taken.toString() + ':' + slot.reminderId.toString();
     });
     return med.id + '|' + med.dose + '|' + med.frequency + '|' + med.timing + '|' +
-      med.source + '|' + slotKeys.join(',');
+      med.source + '|' + med.stock.toString() + '|' + med.paused.toString() + '|' +
+      med.tags.join('、') + '|' + slotKeys.join(',');
   }
 
   private totalDoseCount(): number {
     let count: number = 0;
     for (let i = 0; i < this.meds.length; i++) {
-      count += this.meds[i].slots.length;
+      if (!this.meds[i].paused) {
+        count += this.meds[i].slots.length;
+      }
     }
     return count;
   }
@@ -173,10 +222,164 @@ struct Index {
   private completedCount(): number {
     let count: number = 0;
     for (let i = 0; i < this.meds.length; i++) {
+      if (this.meds[i].paused) {
+        continue;
+      }
       for (let j = 0; j < this.meds[i].slots.length; j++) {
         if (this.meds[i].slots[j].taken) {
           count++;
         }
+      }
+    }
+    return count;
+  }
+
+  private pausedMedCount(): number {
+    let count: number = 0;
+    for (let i = 0; i < this.meds.length; i++) {
+      if (this.meds[i].paused) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  private remainingDoseCount(): number {
+    const remaining: number = this.totalDoseCount() - this.completedCount();
+    return remaining < 0 ? 0 : remaining;
+  }
+
+  private homeStatusText(): string {
+    const total: number = this.totalDoseCount();
+    if (total === 0) {
+      return this.pausedMedCount() > 0 ? '当前药物都已暂停提醒，可在药单里恢复。' : '今天没有需要服用的药。';
+    }
+    if (this.remainingDoseCount() === 0) {
+      return '今天的药都完成了，好好休息一下。';
+    }
+    return '还有 ' + this.remainingDoseCount().toString() + ' 次待服用，到点会温柔提醒您。';
+  }
+
+  private nowMinutes(): number {
+    const now: Date = new Date();
+    return now.getHours() * 60 + now.getMinutes();
+  }
+
+  private isEntryOverdue(entry: DoseEntry): boolean {
+    return !entry.slot.taken && this.timeRank(entry.slot.time) <= this.nowMinutes();
+  }
+
+  private entryBadgeText(entry: DoseEntry): string {
+    if (entry.slot.taken) {
+      return '已服用';
+    }
+    if (this.isEntryOverdue(entry)) {
+      return '已到点';
+    }
+    if (this.nextEntryKey() === entry.key()) {
+      return '下一次';
+    }
+    return '';
+  }
+
+  private entryBadgeColor(entry: DoseEntry): string {
+    if (entry.slot.taken) {
+      return AppColors.MUTED;
+    }
+    if (this.isEntryOverdue(entry)) {
+      return AppColors.DANGER;
+    }
+    return AppColors.ACCENT_TEXT;
+  }
+
+  private entryBadgeBackground(entry: DoseEntry): string {
+    if (entry.slot.taken) {
+      return AppColors.SURFACE_2;
+    }
+    if (this.isEntryOverdue(entry)) {
+      return AppColors.DANGER_BG;
+    }
+    return AppColors.ACCENT_SOFT;
+  }
+
+  private roundQuantity(value: number): number {
+    return Math.round(value * 100) / 100;
+  }
+
+  private formatQuantity(value: number): string {
+    if (Math.abs(value - Math.round(value)) < 0.001) {
+      return Math.round(value).toString();
+    }
+    let text: string = value.toFixed(2);
+    while (text.endsWith('0')) {
+      text = text.slice(0, text.length - 1);
+    }
+    if (text.endsWith('.')) {
+      text = text.slice(0, text.length - 1);
+    }
+    return text;
+  }
+
+  private stockText(med: Medication): string {
+    if (med.stock < 0) {
+      return '未统计余量';
+    }
+    const unit: string = this.doseUnitFromText(med.dose);
+    return '余量 ' + this.formatQuantity(med.stock) + ' ' + unit;
+  }
+
+  private stockWarning(med: Medication): string {
+    if (med.stock < 0) {
+      return '';
+    }
+    const amount: number = this.doseValueFromText(med.dose);
+    if (med.stock <= 0) {
+      return '已用完';
+    }
+    if (med.stock + 0.001 < amount) {
+      return '不足一次';
+    }
+    if (med.stock <= amount * 1.5 + 0.001) {
+      return '仅够下一次';
+    }
+    return '';
+  }
+
+  private stockAccent(med: Medication): string {
+    if (med.stock > 0 && med.stock + 0.001 >= this.doseValueFromText(med.dose) &&
+      med.stock <= this.doseValueFromText(med.dose) * 1.5 + 0.001) {
+      return AppColors.WARN;
+    }
+    return AppColors.DANGER;
+  }
+
+  private stockAccentBg(med: Medication): string {
+    if (med.stock > 0 && med.stock + 0.001 >= this.doseValueFromText(med.dose) &&
+      med.stock <= this.doseValueFromText(med.dose) * 1.5 + 0.001) {
+      return AppColors.WARN_BG;
+    }
+    return AppColors.DANGER_BG;
+  }
+
+  private needsRefill(med: Medication): boolean {
+    return med.stock >= 0 && med.stock + 0.001 < this.doseValueFromText(med.dose);
+  }
+
+  private activeMedCount(): number {
+    let count: number = 0;
+    for (let i = 0; i < this.meds.length; i++) {
+      if (!this.meds[i].paused) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  private lowStockCount(): number {
+    let count: number = 0;
+    for (let i = 0; i < this.meds.length; i++) {
+      if (!this.meds[i].paused && this.needsRefill(this.meds[i])) {
+        count++;
       }
     }
     return count;
@@ -212,15 +415,15 @@ struct Index {
 
   private modeLabel(mode: string): string {
     if (mode === 'online') {
-      return '在线 AI · 已核对';
+      return '在线 AI · 已响应';
     }
     if (mode === 'fallback') {
-      return '网络异常 · 本地核对';
+      return '请求失败 · 本地兜底';
     }
     if (mode === 'online-ready') {
-      return '在线 AI 已配置';
+      return '在线 AI · 已配置';
     }
-    return '本地规则 · 已核对';
+    return '本地规则 · 离线';
   }
 
   private modeColor(mode: string): string {
@@ -230,23 +433,80 @@ struct Index {
   private toggleSlotTaken(medId: string, slotIndex: number): void {
     let changed: boolean = false;
     let changedName: string = '';
+    let stockNotice: string = '';
     this.meds = this.meds.map((med: Medication): Medication => {
       if (med.id === medId && slotIndex >= 0 && slotIndex < med.slots.length) {
         changed = true;
         changedName = med.name;
-        return med.cloneWithSlotTaken(slotIndex, !med.slots[slotIndex].taken);
+        const becomingTaken: boolean = !med.slots[slotIndex].taken;
+        const updated: Medication = med.cloneWithSlotTaken(slotIndex, becomingTaken);
+        if (med.stock >= 0) {
+          const amount: number = this.doseValueFromText(med.dose);
+          if (becomingTaken) {
+            if (med.stock + 0.001 < amount) {
+              stockNotice = 'short';
+            }
+            updated.stock = this.roundQuantity(Math.max(0, med.stock - amount));
+            if (updated.stock <= 0) {
+              stockNotice = 'empty';
+            }
+          } else {
+            updated.stock = this.roundQuantity(med.stock + amount);
+          }
+        }
+        return updated;
       }
       return med;
     });
     if (!changed) {
       return;
     }
-    const allDone: boolean = this.completedCount() === this.totalDoseCount();
+    const total: number = this.totalDoseCount();
+    const allDone: boolean = total > 0 && this.completedCount() === total;
     if (allDone) {
       NotificationService.cancelPublished(62002);
     }
     this.persistState();
-    this.showToast(allDone ? '今天的药都吃完啦，真不错' : '已更新：' + changedName);
+    if (stockNotice === 'empty') {
+      this.showToast('已记录服用；余量已用完，记得补药');
+    } else if (stockNotice === 'short') {
+      this.showToast('已记录服用；原余量不足一次，请核对药盒');
+    } else {
+      this.showToast(allDone ? '今天的药都吃完啦，真不错' : '已更新：' + changedName);
+    }
+  }
+
+  private async toggleMedPaused(medId: string): Promise<void> {
+    let target: Medication | null = null;
+    for (let i = 0; i < this.meds.length; i++) {
+      if (this.meds[i].id === medId) {
+        target = this.meds[i];
+        break;
+      }
+    }
+    if (target === null) {
+      return;
+    }
+    if (!target.paused) {
+      const clearedSlots: DoseSlot[] = [];
+      for (let i = 0; i < target.slots.length; i++) {
+        const slot: DoseSlot = target.slots[i];
+        await NotificationService.cancel(slot.reminderId);
+        clearedSlots.push(new DoseSlot(slot.time, slot.period, slot.taken, -1));
+      }
+      const pausedMed: Medication = target.cloneWithSlots(clearedSlots).cloneWithPaused(true);
+      const targetId: string = target.id;
+      this.meds = this.meds.map((item: Medication): Medication => item.id === targetId ? pausedMed : item);
+      this.persistState();
+      this.showToast('已暂停「' + target.name + '」的提醒，药单仍然保留');
+      return;
+    }
+    const resumed: Medication = target.cloneWithPaused(false);
+    const targetId: string = target.id;
+    this.meds = this.meds.map((item: Medication): Medication => item.id === targetId ? resumed : item);
+    this.persistState();
+    await this.scheduleDailyForMed(resumed);
+    this.showToast('已恢复「' + target.name + '」的每日提醒');
   }
 
   private openAddPage(): void {
@@ -254,7 +514,7 @@ struct Index {
     this.showEdit = false;
     this.showAdd = true;
     this.addMessages = [
-      new ChatItem('ai', '药盒上叫什么名字？像平时说话那样告诉我就行。')
+      new ChatItem('ai', '把药盒上的名字告诉我，或者直接问，比如：“这个999感冒药可不可以吃完面条以后吃啊”。我会先解答，再帮您把用法信息补齐。')
     ];
     this.addStep = 'input';
     this.askField = '';
@@ -262,6 +522,7 @@ struct Index {
     this.userInput = '';
     this.whyOpen = false;
     this.agentBusy = false;
+    this.agentActivity = '';
     this.agentMode = this.apiKey.trim().length > 0 ? 'online-ready' : 'offline';
     this.scrollChatToBottom();
   }
@@ -269,6 +530,7 @@ struct Index {
   private closeAddPage(): void {
     this.showAdd = false;
     this.agentBusy = false;
+    this.agentActivity = '';
   }
 
   private scrollChatToBottom(): void {
@@ -278,17 +540,99 @@ struct Index {
   }
 
   private sendUserInput(): void {
-    if (this.addStep === 'askField') {
-      this.answerQuick(this.userInput);
-    } else {
-      this.sendText(this.userInput);
+    this.submitConversationText(this.userInput);
+  }
+
+  private isQuestionLike(text: string): boolean {
+    const value: string = text.trim();
+    if (value.includes('?') || value.includes('？')) {
+      return true;
     }
+    const markers: string[] = ['吗', '怎么', '如何', '什么', '为什么', '能否', '能不能', '可不可以', '是否',
+      '多久', '几次', '多少', '注意', '副作用', '禁忌', '漏服', '忘记', '怎么办', '饭前', '饭后', '空腹',
+      '同吃', '一起吃', '同服', '相互作用'];
+    for (let i = 0; i < markers.length; i++) {
+      if (value.includes(markers[i])) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private isDirectFieldAnswer(text: string): boolean {
+    return !this.isQuestionLike(text);
+  }
+
+  private shouldUseStructuredAgent(text: string): boolean {
+    const compact: string = text.trim().replace(/\s+/g, '');
+    if (/^(加|添加|新增|帮我记|记一下|我要吃)/.test(compact)) {
+      return true;
+    }
+    const local: IntentResult = LocalParser.parse(text);
+    if (local.intent === 'ask_combination' || local.intent === 'unknown_combination') {
+      return true;
+    }
+    return !this.isQuestionLike(text);
+  }
+
+  private submitConversationText(value: string): void {
+    const input: string = value.trim();
+    if (input.length === 0) {
+      this.showToast(this.addStep === 'askField' ? '先输入答案，或者直接问一个用药问题' : '输入药名，或直接问一个用药问题');
+      return;
+    }
+    if (this.agentBusy) {
+      return;
+    }
+    if (this.addStep === 'askField' && this.isDirectFieldAnswer(input)) {
+      this.answerQuick(input);
+      return;
+    }
+    if (this.shouldUseStructuredAgent(input)) {
+      this.sendText(input);
+      return;
+    }
+    this.askFreeQuestion(input);
+  }
+
+  private async askFreeQuestion(question: string): Promise<void> {
+    this.addMessages = this.addMessages.concat([new ChatItem('user', question)]);
+    this.userInput = '';
+    this.agentBusy = true;
+    this.agentActivity = '正在查阅用药信息…';
+    this.scrollChatToBottom();
+    try {
+      const reply: AgentReply = await AgentService.askQuestion(question, this.meds, this.draft, this.apiKey);
+      this.agentMode = reply.mode;
+      this.addMessages = this.addMessages.concat([new ChatItem('ai', reply.message)]);
+      if (reply.draft !== null && this.draft === null) {
+        this.draft = reply.draft;
+        this.guideName = reply.guideName;
+        this.guideDose = reply.guideDose;
+        this.guideFrequency = reply.guideFrequency;
+        this.guideNote = reply.guideNote;
+        this.riskDetail = reply.riskDetail;
+        this.whyOpen = false;
+        if (reply.type === 'askField' || reply.type === 'mismatch' || reply.type === 'confirm') {
+          this.addStep = reply.type;
+          this.askField = reply.field;
+        }
+      }
+    } catch (error) {
+      this.agentMode = 'fallback';
+      this.addMessages = this.addMessages.concat([
+        new ChatItem('ai', '这个问题刚才没有查成功。您可以换个问法，或先咨询医生、药师并核对药盒说明书。')
+      ]);
+    }
+    this.agentBusy = false;
+    this.agentActivity = '';
+    this.scrollChatToBottom();
   }
 
   private async sendText(text: string): Promise<void> {
     const input: string = text.trim();
     if (input.length === 0) {
-      this.showToast('先说说想加什么药');
+      this.showToast('先输入药名，或直接问一个用药问题');
       return;
     }
     if (this.agentBusy) {
@@ -301,6 +645,7 @@ struct Index {
     this.draft = null;
     this.whyOpen = false;
     this.agentBusy = true;
+    this.agentActivity = '正在识别药名并核对…';
     this.scrollChatToBottom();
     try {
       const reply: AgentReply = await AgentService.process(input, this.meds, this.apiKey);
@@ -313,6 +658,7 @@ struct Index {
       this.agentMode = 'fallback';
     }
     this.agentBusy = false;
+    this.agentActivity = '';
     this.scrollChatToBottom();
   }
 
@@ -359,11 +705,13 @@ struct Index {
     this.userInput = '';
     this.addMessages = this.addMessages.concat([new ChatItem('user', answer)]);
     this.agentBusy = true;
+    this.agentActivity = '正在整理这一项…';
     this.addStep = 'thinking';
     this.askField = '';
     const reply: AgentReply = AgentService.answerField(this.draft, field, answer, this.meds, this.agentMode);
     this.applyReply(reply);
     this.agentBusy = false;
+    this.agentActivity = '';
     this.scrollChatToBottom();
   }
 
@@ -434,23 +782,49 @@ struct Index {
   }
 
   private async scheduleDailyForMed(med: Medication): Promise<void> {
+    if (med.paused) {
+      return;
+    }
     const nextSlots: DoseSlot[] = [];
     for (let i = 0; i < med.slots.length; i++) {
       const slot: DoseSlot = med.slots[i];
       let reminderId: number = slot.reminderId;
-      try {
-        const scheduled: number = await NotificationService.scheduleDailyReminder(med, slot);
-        if (scheduled > 0) {
-          reminderId = scheduled;
+      if (reminderId <= 0) {
+        try {
+          const scheduled: number = await NotificationService.scheduleDailyReminder(med, slot);
+          if (scheduled > 0) {
+            reminderId = scheduled;
+          }
+        } catch (error) {
+          // 用户尚未开启通知时静默失败；点击“试铃”时会再次申请并给出应用内兜底。
         }
-      } catch (error) {
-        // 用户尚未开启通知时静默失败；点击“提醒”时会再次申请并给出应用内兜底。
       }
       nextSlots.push(new DoseSlot(slot.time, slot.period, slot.taken, reminderId));
     }
     this.meds = this.meds.map((item: Medication): Medication =>
       item.id === med.id ? item.cloneWithSlots(nextSlots) : item);
     this.persistState();
+  }
+
+  private async syncActiveReminders(): Promise<void> {
+    const activeIds: string[] = [];
+    for (let i = 0; i < this.meds.length; i++) {
+      if (!this.meds[i].paused) {
+        activeIds.push(this.meds[i].id);
+      }
+    }
+    for (let i = 0; i < activeIds.length; i++) {
+      let target: Medication | null = null;
+      for (let j = 0; j < this.meds.length; j++) {
+        if (this.meds[j].id === activeIds[i]) {
+          target = this.meds[j];
+          break;
+        }
+      }
+      if (target !== null) {
+        await this.scheduleDailyForMed(target);
+      }
+    }
   }
 
   private cancelAdd(): void {
@@ -535,16 +909,20 @@ struct Index {
     this.showClearConfirm = false;
     await StorageService.clear(context);
     this.persistState();
-    this.showToast('已恢复演示数据，并取消已排程的提醒');
+    await this.syncActiveReminders();
+    this.showToast('已恢复演示数据，并按当前通知权限重新整理提醒');
   }
 
   private defaultMeds(): Medication[] {
-    return [
-      new Medication('amlodipine', '苯磺酸氨氯地平片', '降压药', '1 片', '每天 1 次',
-        '饭后', '说明书核对', false, [new DoseSlot('08:00', '早上', true, -1)]),
-      new Medication('aspirin', '阿司匹林肠溶片', '抗血小板', '1 片', '每天 1 次',
-        '餐前', '说明书核对', false, [new DoseSlot('21:00', '睡前', false, -1)])
-    ];
+    const amlodipine: Medication = new Medication('amlodipine', '苯磺酸氨氯地平片', '降压药', '1 片', '每天 1 次',
+      '饭后', '说明书核对', false, [new DoseSlot('08:00', '早上', true, -1)]);
+    amlodipine.stock = 14;
+    amlodipine.tags = ['降压药', '长期用药'];
+    const aspirin: Medication = new Medication('aspirin', '阿司匹林肠溶片', '抗血小板', '1 片', '每天 1 次',
+      '餐前', '说明书核对', false, [new DoseSlot('21:00', '睡前', false, -1)]);
+    aspirin.stock = 7;
+    aspirin.tags = ['抗血小板', '长期用药'];
+    return [amlodipine, aspirin];
   }
 
   private async triggerDemoReminder(): Promise<void> {
@@ -560,6 +938,7 @@ struct Index {
       this.showToast('系统通知未开启，已用应用内提醒演示');
       return;
     }
+    await this.syncActiveReminders();
     try {
       this.demoReminderId = await NotificationService.scheduleDemoReminder(entry.med, entry.slot, 5);
       this.showToast('5 秒后会弹出系统提醒');
@@ -585,14 +964,48 @@ struct Index {
     this.inAppReminderVisible = true;
   }
 
+  private clearSnoozeTimer(): void {
+    if (this.snoozeTimer >= 0) {
+      clearTimeout(this.snoozeTimer);
+      this.snoozeTimer = -1;
+    }
+  }
+
+  private requestSoftKeyboard(): void {
+    setTimeout(() => {
+      try {
+        inputMethod.getController().showTextInput(inputMethod.RequestKeyboardReason.TOUCH).catch((error: Object) => {
+          hilog.warn(0x0000, 'YaoJianKang', 'showTextInput unavailable: %{public}s', JSON.stringify(error));
+        });
+      } catch (error) {
+        hilog.warn(0x0000, 'YaoJianKang', 'showTextInput failed: %{public}s', JSON.stringify(error));
+      }
+    }, 80);
+  }
+
   private markReminderTaken(): void {
+    this.clearSnoozeTimer();
     this.toggleSlotTaken(this.reminderMedId, this.reminderSlotIndex);
     this.inAppReminderVisible = false;
   }
 
   private dismissInAppReminder(): void {
+    const medId: string = this.reminderMedId;
+    const slotIndex: number = this.reminderSlotIndex;
     this.inAppReminderVisible = false;
-    this.showToast('好的，稍后再提醒您');
+    this.clearSnoozeTimer();
+    this.showToast('已为您延后，10 分钟后再提醒');
+    this.snoozeTimer = setTimeout(() => {
+      this.snoozeTimer = -1;
+      for (let i = 0; i < this.meds.length; i++) {
+        const med: Medication = this.meds[i];
+        if (med.id === medId && !med.paused && slotIndex >= 0 && slotIndex < med.slots.length &&
+          !med.slots[slotIndex].taken) {
+          this.showInAppReminder(new DoseEntry(med, med.slots[slotIndex], slotIndex));
+          break;
+        }
+      }
+    }, 600000);
   }
 
   private draftDose(): string {
@@ -636,6 +1049,13 @@ struct Index {
       return this.draft.allowedDoses;
     }
     return ['半片', '1 片', '2 片', '1 袋', '1 粒', '1 支'];
+  }
+
+  private frequencyOptionsForDraft(): string[] {
+    if (this.draft !== null && this.draft.allowedFrequencies.length > 0) {
+      return this.draft.allowedFrequencies;
+    }
+    return ['每天 1 次', '每天 2 次', '每天 3 次', '每天 4 次'];
   }
 
   private scheduleOptionsForDraft(): string[] {
@@ -684,26 +1104,109 @@ struct Index {
 
   private composerHint(): string {
     if (this.addStep === 'input') {
-      return '直接说，比如：999 感冒灵，一天三次';
+      return '输入药名，或直接问用药问题';
     }
     if (this.addStep === 'askField') {
-      return '也可以打字：1 袋 / 一日两次 / 早上、中午、晚上';
+      return '输入答案，或直接问用药问题';
     }
-    return '点上面的选项就行';
+    if (this.addStep === 'thinking') {
+      return '正在处理，请稍候…';
+    }
+    return '还有疑问？继续输入或添加新药';
   }
 
   private composerEnabled(): boolean {
-    return (this.addStep === 'input' || this.addStep === 'askField') && !this.agentBusy;
+    return !this.agentBusy;
   }
 
   private filteredMeds(): Medication[] {
     const query: string = this.medSearch.trim();
-    if (query.length === 0) {
-      return this.sortedMeds();
+    let result: Medication[] = this.sortedMeds();
+    if (this.medFilter === '用药中') {
+      result = result.filter((med: Medication): boolean => !med.paused);
+    } else if (this.medFilter === '待补药') {
+      result = result.filter((med: Medication): boolean => !med.paused && this.needsRefill(med));
+    } else if (this.medFilter === '已暂停') {
+      result = result.filter((med: Medication): boolean => med.paused);
+    } else if (this.medFilter !== '全部') {
+      result = result.filter((med: Medication): boolean => med.tags.includes(this.medFilter));
     }
-    return this.sortedMeds().filter((med: Medication): boolean => {
+    if (query.length === 0) {
+      return result;
+    }
+    return result.filter((med: Medication): boolean => {
       return PinyinSearch.matches(med.name, query) || PinyinSearch.matches(med.shortName, query);
     });
+  }
+
+  private filterOptions(): string[] {
+    const options: string[] = ['全部', '用药中', '待补药', '已暂停'];
+    const ordered: Medication[] = this.sortedMeds();
+    for (let i = 0; i < ordered.length; i++) {
+      const tags: string[] = ordered[i].tags;
+      for (let j = 0; j < tags.length; j++) {
+        if (tags[j].length > 0 && !options.includes(tags[j])) {
+          options.push(tags[j]);
+        }
+      }
+    }
+    return options;
+  }
+
+  private normalizedTags(input: string): string[] {
+    const parts: string[] = input.split(/[,，、;；\s]+/);
+    const tags: string[] = [];
+    for (let i = 0; i < parts.length; i++) {
+      const tag: string = parts[i].trim();
+      if (tag.length > 0 && !tags.includes(tag) && tags.length < 6) {
+        tags.push(tag.slice(0, 12));
+      }
+    }
+    return tags;
+  }
+
+  private existingTagOptions(): string[] {
+    const tags: string[] = [];
+    for (let i = 0; i < this.meds.length; i++) {
+      for (let j = 0; j < this.meds[i].tags.length; j++) {
+        const tag: string = this.meds[i].tags[j];
+        if (tag.length > 0 && !tags.includes(tag)) {
+          tags.push(tag);
+        }
+      }
+    }
+    return tags;
+  }
+
+  private editTagSelected(tag: string): boolean {
+    return this.normalizedTags(this.editTagsInput).includes(tag);
+  }
+
+  private toggleEditTag(tag: string): void {
+    const tags: string[] = this.normalizedTags(this.editTagsInput);
+    if (tags.includes(tag)) {
+      this.editTagsInput = tags.filter((item: string): boolean => item !== tag).join('、');
+    } else if (tags.length < 6) {
+      tags.push(tag);
+      this.editTagsInput = tags.join('、');
+    } else {
+      this.showToast('最多添加 6 个标签');
+    }
+  }
+
+  private parseStockInput(): number | null {
+    const input: string = this.editStockInput.trim();
+    if (input.length === 0) {
+      return -1;
+    }
+    if (!/^\d+(?:\.\d{1,2})?$/.test(input)) {
+      return null;
+    }
+    const value: number = parseFloat(input);
+    if (isNaN(value) || value < 0 || value > 99999) {
+      return null;
+    }
+    return this.roundQuantity(value);
   }
 
   private medInitials(med: Medication): string {
@@ -734,6 +1237,8 @@ struct Index {
       this.editPeriods = LocalParser.parsePeriods(options[0]);
     }
     this.editTiming = med.timing.length > 0 ? med.timing : '未特别交代';
+    this.editStockInput = med.stock < 0 ? '' : this.formatQuantity(med.stock);
+    this.editTagsInput = med.tags.join('、');
     this.showEdit = true;
   }
 
@@ -866,6 +1371,11 @@ struct Index {
       this.showToast('请把次数和时间选完整');
       return;
     }
+    const stockValue: number | null = this.parseStockInput();
+    if (stockValue === null) {
+      this.showToast('余量请填写 0 或正数，最多保留两位小数；留空表示暂不统计');
+      return;
+    }
     const doseText: string = this.editDoseAmount() + ' ' + doseUnit;
     for (let i = 0; i < med.slots.length; i++) {
       await NotificationService.cancel(med.slots[i].reminderId);
@@ -890,11 +1400,16 @@ struct Index {
     updated.usualFrequency = med.usualFrequency;
     updated.timingNote = med.timingNote;
     updated.aiReference = med.aiReference;
+    updated.stock = stockValue;
+    updated.paused = med.paused;
+    updated.tags = this.normalizedTags(this.editTagsInput);
     this.meds = this.meds.map((item: Medication): Medication => item.id === med.id ? updated : item);
     this.persistState();
-    this.scheduleDailyForMed(updated);
+    if (!updated.paused) {
+      this.scheduleDailyForMed(updated);
+    }
     this.showEdit = false;
-    this.showToast('已保存修改，提醒时间已更新');
+    this.showToast('已保存修改，提醒时间、余量和标签已更新');
   }
 
   private askDeleteMed(med: Medication): void {
@@ -971,6 +1486,44 @@ struct Index {
   }
 
   @Builder
+  AmbientBackdrop() {
+    Stack() {
+      Column()
+        .width(300)
+        .height(300)
+        .borderRadius(150)
+        .backgroundColor(AppColors.ORB_PEACH)
+        .blur(78)
+        .position({ x: -110, y: -70 })
+      Column()
+        .width(250)
+        .height(250)
+        .borderRadius(125)
+        .backgroundColor(AppColors.ORB_ROSE)
+        .blur(86)
+        .position({ x: 225, y: 95 })
+      Column()
+        .width(280)
+        .height(280)
+        .borderRadius(140)
+        .backgroundColor(AppColors.ORB_GOLD)
+        .blur(92)
+        .position({ x: -95, y: 390 })
+      Column()
+        .width(310)
+        .height(310)
+        .borderRadius(155)
+        .backgroundColor(AppColors.ORB_MINT)
+        .blur(96)
+        .position({ x: 175, y: 560 })
+    }
+    .width('100%')
+    .height('100%')
+    .clip(true)
+    .hitTestBehavior(HitTestMode.None)
+  }
+
+  @Builder
   MainLayout() {
     Column() {
       this.BrandHeader()
@@ -983,126 +1536,209 @@ struct Index {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(AppColors.BG)
   }
 
   @Builder
   BrandHeader() {
-    Row({ space: 10 }) {
+    Row({ space: 11 }) {
       Text('药')
         .fontSize(20)
         .fontWeight(FontWeight.Bold)
         .fontColor(AppColors.ON_PRIMARY)
-        .width(40)
-        .height(40)
+        .width(42)
+        .height(42)
         .textAlign(TextAlign.Center)
-        .backgroundColor(AppColors.PRIMARY)
-        .borderRadius(13)
+        .backgroundColor(Color.Transparent)
+        .linearGradient({ angle: 135, colors: [['#C65D45', 0], ['#8F392A', 1]] })
+        .borderRadius(15)
+        .shadow({ radius: 14, color: '#38A54530', offsetX: 0, offsetY: 7 })
       Column({ space: 1 }) {
-        Text('别吃错')
+        Text('药渐康')
           .fontSize(21)
           .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.TEXT)
-        Text('每一步都帮您核对')
-          .fontSize(12)
+        Text('每一步，都帮您核对')
+          .fontSize(11)
           .fontColor(AppColors.MUTED)
+          .letterSpacing(0.4)
       }
       .alignItems(HorizontalAlign.Start)
       Blank()
       Button('设置')
-        .fontSize(13)
+        .fontSize(12)
+        .fontWeight(FontWeight.Medium)
         .fontColor(AppColors.MUTED)
-        .backgroundColor(AppColors.SURFACE_2)
-        .height(38)
-        .padding({ left: 12, right: 12 })
-        .borderRadius(12)
+        .backgroundBlurStyle(AppGlass.BLUR)
+        .height(40)
+        .padding({ left: 14, right: 14 })
+        .borderRadius(AppGlass.CONTROL_RADIUS)
+        .backgroundColor(AppGlass.TINT)
+        .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
         .onClick(() => {
           this.openSettings();
         })
-      Button('提醒')
-        .fontSize(13)
+      Button('试铃')
+        .fontSize(12)
+        .fontWeight(FontWeight.Medium)
         .fontColor(AppColors.PRIMARY)
-        .backgroundColor(AppColors.SURFACE)
-        .border({ width: 1, color: AppColors.BORDER })
-        .height(38)
-        .padding({ left: 12, right: 12 })
-        .borderRadius(12)
+        .backgroundBlurStyle(AppGlass.BLUR)
+        .height(40)
+        .padding({ left: 14, right: 14 })
+        .borderRadius(AppGlass.CONTROL_RADIUS)
+        .backgroundColor(AppGlass.TINT_PRIMARY)
+        .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
         .onClick(() => {
           this.triggerDemoReminder();
         })
     }
     .width('100%')
-    .padding({ left: 20, right: 20, top: 10, bottom: 10 })
+    .padding({ left: 20, right: 20, top: 12, bottom: 8 })
   }
 
   @Builder
   HomePage() {
     Scroll() {
-      Column({ space: 16 }) {
-        Column({ space: 4 }) {
+      Column({ space: 18 }) {
+        Column({ space: 3 }) {
           Text(this.todayText)
-            .fontSize(13)
-            .fontColor(AppColors.MUTED)
+            .fontSize(12)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(AppColors.PRIMARY)
+            .letterSpacing(0.8)
           Text('今天要吃的药')
-            .fontSize(28)
+            .fontSize(31)
             .fontWeight(FontWeight.Bold)
             .fontColor(AppColors.TEXT)
-          Stack({ alignContent: Alignment.Start }) {
-            Row()
-              .width('100%')
-              .height(8)
-              .backgroundColor(AppColors.SURFACE_2)
-              .borderRadius(4)
-            Row()
-              .width(this.progressWidth())
-              .height(8)
-              .backgroundColor(AppColors.PRIMARY)
-              .borderRadius(4)
-          }
-          .width('100%')
-          .height(8)
-          .margin({ top: 10 })
-          Text('已完成 ' + this.completedCount().toString() + ' / ' + this.totalDoseCount().toString())
+          Text('慢一点也没关系，按自己的节奏来。')
             .fontSize(13)
             .fontColor(AppColors.MUTED)
-          Text(this.completedCount() === this.totalDoseCount() ?
-            '今天的药都按时吃完啦，真不错。' :
-            '还有 ' + (this.totalDoseCount() - this.completedCount()).toString() + ' 次药没吃，别着急，到点会提醒您。')
-            .fontSize(14)
-            .fontColor(AppColors.MUTED)
-            .lineHeight(21)
-            .margin({ top: 3 })
+            .margin({ top: 2 })
         }
         .alignItems(HorizontalAlign.Start)
         .width('100%')
 
-        Column({ space: 14 }) {
-          ForEach(this.timelineEntries(), (entry: DoseEntry) => {
-            this.DoseRow(entry)
-          }, (entry: DoseEntry) => entry.key())
+        Row({ space: 16 }) {
+          Stack({ alignContent: Alignment.Center }) {
+            Progress({
+              value: this.completedCount(),
+              total: this.totalDoseCount() === 0 ? 1 : this.totalDoseCount(),
+              type: ProgressType.Ring
+            })
+              .width(76)
+              .height(76)
+              .color(AppColors.PRIMARY)
+              .backgroundColor(AppColors.PRIMARY_SOFT)
+              .style({ strokeWidth: 7 })
+            Column({ space: 0 }) {
+              Text(this.completedCount().toString())
+                .fontSize(25)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(AppColors.TEXT)
+              Text('共 ' + this.totalDoseCount().toString() + ' 次')
+                .fontSize(10)
+                .fontColor(AppColors.MUTED)
+            }
+          }
+          .width(78)
+          .height(78)
+          Column({ space: 5 }) {
+            Text(this.homeStatusText())
+              .fontSize(16)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(AppColors.TEXT)
+              .lineHeight(23)
+              .width('100%')
+            Text(this.remainingDoseCount() === 0 && this.totalDoseCount() > 0 ?
+              '今日打卡已完成' : '到点提醒 · 可随时记录服用情况')
+              .fontSize(12)
+              .fontColor(AppColors.MUTED)
+              .width('100%')
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
         }
         .width('100%')
+        .padding(18)
+        .backgroundColor(Color.Transparent)
+        .backgroundBlurStyle(AppGlass.BLUR)
+        .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
+        .borderRadius(AppGlass.CARD_RADIUS)
+        .shadow({ radius: 24, color: AppColors.SHADOW, offsetX: 0, offsetY: 10 })
 
-        Column({ space: 10 }) {
-          Button('＋ 加一种药')
-            .width('100%')
-            .height(56)
+        Row() {
+          Text('今日安排')
             .fontSize(18)
             .fontWeight(FontWeight.Bold)
-            .fontColor(AppColors.ON_PRIMARY)
-            .backgroundColor(AppColors.PRIMARY)
-            .borderRadius(18)
+            .fontColor(AppColors.TEXT)
+          Blank()
+          Text(this.timelineEntries().length.toString() + ' 个时间点')
+            .fontSize(12)
+            .fontColor(AppColors.MUTED)
+        }
+        .width('100%')
+        .padding({ left: 2, right: 2 })
+
+        if (this.timelineEntries().length === 0) {
+          Column({ space: 10 }) {
+            Text('✓')
+              .fontSize(22)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(AppColors.SUCCESS)
+              .width(48)
+              .height(48)
+              .textAlign(TextAlign.Center)
+              .backgroundColor(AppColors.SUCCESS_BG)
+              .borderRadius(24)
+            Text(this.homeStatusText())
+              .fontSize(15)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(AppColors.TEXT)
+              .textAlign(TextAlign.Center)
+              .lineHeight(22)
+            Text('可以到药单查看全部药物，或添加新的用药。')
+              .fontSize(12)
+              .fontColor(AppColors.MUTED)
+              .textAlign(TextAlign.Center)
+          }
+          .width('100%')
+          .padding({ top: 22, bottom: 22, left: 16, right: 16 })
+          .backgroundColor(Color.Transparent)
+          .backgroundBlurStyle(AppGlass.BLUR)
+          .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
+          .borderRadius(AppGlass.CARD_RADIUS)
+        } else {
+          Column({ space: 12 }) {
+            ForEach(this.timelineEntries(), (entry: DoseEntry) => {
+              this.DoseRow(entry)
+            }, (entry: DoseEntry) => entry.key())
+          }
+          .width('100%')
+        }
+
+        Column({ space: 10 }) {
+          Button('＋  添加药物')
+            .width('100%')
+            .height(56)
+            .fontSize(17)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(AppColors.PRIMARY_DARK)
+            .backgroundBlurStyle(AppGlass.BLUR)
+            .borderRadius(AppGlass.CONTROL_RADIUS)
+            .backgroundColor(AppGlass.TINT_PRIMARY)
+            .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
             .onClick(() => {
               this.openAddPage();
             })
-          Button('这几种药能一起吃吗？')
+          Button('核对：这几种药能一起吃吗？')
             .width('100%')
-            .height(48)
-            .fontSize(15)
+            .height(49)
+            .fontSize(14)
             .fontWeight(FontWeight.Medium)
             .fontColor(AppColors.PRIMARY)
-            .backgroundColor(AppColors.PRIMARY_SOFT)
-            .borderRadius(15)
+            .backgroundBlurStyle(AppGlass.BLUR)
+            .borderRadius(AppGlass.CONTROL_RADIUS)
+            .backgroundColor(AppGlass.TINT)
+            .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
             .onClick(() => {
               this.startComboQuestion();
             })
@@ -1111,15 +1747,20 @@ struct Index {
         .margin({ top: 2 })
 
         if (this.questions.length > 0) {
-          Column({ space: 8 }) {
-            Row({ space: 7 }) {
-              Text('!')
+          Column({ space: 9 }) {
+            Row({ space: 8 }) {
+              Text('?')
                 .fontSize(14)
                 .fontWeight(FontWeight.Bold)
                 .fontColor(AppColors.WARN)
+                .width(28)
+                .height(28)
+                .textAlign(TextAlign.Center)
+                .backgroundColor('#B3FFFFFF')
+                .borderRadius(14)
               Text('要问医生或药师的事')
                 .fontSize(14)
-                .fontWeight(FontWeight.Medium)
+                .fontWeight(FontWeight.Bold)
                 .fontColor(AppColors.WARN)
             }
             .width('100%')
@@ -1132,304 +1773,530 @@ struct Index {
             }, (question: string) => question)
           }
           .width('100%')
-          .padding(14)
+          .padding(15)
           .alignItems(HorizontalAlign.Start)
-          .backgroundColor(AppColors.WARN_BG)
-          .border({ width: 1, color: AppColors.BORDER })
-          .borderRadius(18)
+          .backgroundColor('#99F9E9CE')
+          .border({ width: 1, color: '#B3FFFFFF' })
+          .borderRadius(24)
         }
 
         Text(AppText.DISCLAIMER)
-          .fontSize(12)
+          .fontSize(11)
           .fontColor(AppColors.MUTED)
           .textAlign(TextAlign.Center)
-          .lineHeight(19)
+          .lineHeight(18)
           .width('100%')
+          .padding({ left: 10, right: 10 })
           .margin({ top: 2 })
       }
       .width('100%')
-      .padding({ left: 20, right: 20, bottom: 24 })
+      .padding({ left: 20, right: 20, top: 8, bottom: 20 })
       .alignItems(HorizontalAlign.Start)
     }
     .layoutWeight(1)
     .width('100%')
     .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
   }
 
   @Builder
   DoseRow(entry: DoseEntry) {
-    Row({ space: 10 }) {
+    Row({ space: 12 }) {
       Column({ space: 3 }) {
         Text(entry.slot.time)
-          .fontSize(16)
+          .fontSize(18)
           .fontWeight(FontWeight.Bold)
           .fontColor(entry.slot.taken ? AppColors.MUTED : AppColors.TEXT)
         Text(entry.slot.period)
-          .fontSize(12)
+          .fontSize(11)
           .fontColor(AppColors.MUTED)
       }
-      .width(62)
-      .alignItems(HorizontalAlign.End)
+      .width(56)
+      .alignItems(HorizontalAlign.Start)
 
-      Column({ space: 4 }) {
-        if (this.nextEntryKey() === entry.key()) {
-          Text('下一次')
-            .fontSize(11)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(AppColors.ACCENT_TEXT)
-            .backgroundColor(AppColors.ACCENT_SOFT)
-            .padding({ left: 8, right: 8, top: 2, bottom: 2 })
-            .borderRadius(12)
-        }
+      Column({ space: 5 }) {
         Text(entry.med.name)
           .fontSize(17)
           .fontWeight(FontWeight.Medium)
           .fontColor(entry.slot.taken ? AppColors.MUTED : AppColors.TEXT)
+          .lineHeight(23)
           .width('100%')
-        Text(entry.med.dose + ' · ' + entry.med.frequency + ' · ' + entry.med.timing)
+        Text(entry.med.dose + ' · ' + entry.med.timing)
           .fontSize(13)
           .fontColor(AppColors.MUTED)
           .width('100%')
-        if (entry.med.custom) {
-          Text('医生特别交代 · 已确认')
+        Row({ space: 6 }) {
+          if (this.entryBadgeText(entry).length > 0) {
+            Text(this.entryBadgeText(entry))
+              .fontSize(10)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(this.entryBadgeColor(entry))
+              .backgroundColor(this.entryBadgeBackground(entry))
+              .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+              .borderRadius(10)
+          }
+          if (entry.med.custom) {
+            Text('医生确认')
+              .fontSize(10)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(AppColors.ACCENT_TEXT)
+              .backgroundColor(AppColors.ACCENT_SOFT)
+              .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+              .borderRadius(10)
+          } else if (entry.med.aiReference) {
+            Text('AI参考 · 已核对')
+              .fontSize(10)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(AppColors.ACCENT_TEXT)
+              .backgroundColor(AppColors.ACCENT_SOFT)
+              .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+              .borderRadius(10)
+          }
+        }
+        .width('100%')
+        Text(this.stockText(entry.med))
+          .fontSize(10)
+          .fontWeight(this.stockWarning(entry.med).length > 0 ? FontWeight.Bold : FontWeight.Regular)
+          .fontColor(this.stockWarning(entry.med).length > 0 ? this.stockAccent(entry.med) : AppColors.MUTED)
+          .backgroundColor(this.stockWarning(entry.med).length > 0 ? this.stockAccentBg(entry.med) : Color.Transparent)
+          .padding({ left: this.stockWarning(entry.med).length > 0 ? 7 : 0,
+            right: this.stockWarning(entry.med).length > 0 ? 7 : 0, top: 2, bottom: 2 })
+          .borderRadius(9)
+        if (this.stockWarning(entry.med).length > 0) {
+          Text('药盒提醒：' + this.stockWarning(entry.med) + '，请及时核对余量')
             .fontSize(11)
             .fontWeight(FontWeight.Medium)
-            .fontColor(AppColors.ACCENT_TEXT)
-            .backgroundColor(AppColors.ACCENT_SOFT)
-            .padding({ left: 8, right: 8, top: 2, bottom: 2 })
-            .borderRadius(10)
-        } else if (entry.med.aiReference) {
-          Text('AI参考 · 已对照药盒')
-            .fontSize(11)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(AppColors.ACCENT_TEXT)
-            .backgroundColor(AppColors.ACCENT_SOFT)
-            .padding({ left: 8, right: 8, top: 2, bottom: 2 })
-            .borderRadius(10)
+            .fontColor(this.stockAccent(entry.med))
+            .width('100%')
         }
         Row({ space: 8 }) {
-          Button('修改')
-            .height(28)
+          Button('调整用法')
+            .height(36)
             .fontSize(11)
-            .fontColor(AppColors.PRIMARY)
-            .backgroundColor(AppColors.PRIMARY_SOFT)
-            .padding({ left: 10, right: 10 })
-            .borderRadius(9)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(AppColors.PRIMARY_DARK)
+            .backgroundBlurStyle(AppGlass.BLUR)
+            .borderRadius(AppGlass.CONTROL_RADIUS)
+            .padding({ left: 14, right: 14 })
+            .backgroundColor(AppGlass.TINT)
+            .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
             .onClick(() => {
               this.openEditMed(entry.med);
             })
-          Button('删除')
-            .height(28)
+          Button('移除时间点')
+            .height(36)
             .fontSize(11)
-            .fontColor(AppColors.DANGER)
-            .backgroundColor(AppColors.DANGER_BG)
-            .padding({ left: 10, right: 10 })
-            .borderRadius(9)
+            .fontColor(AppColors.MUTED)
+            .backgroundBlurStyle(AppGlass.BLUR)
+            .borderRadius(AppGlass.CONTROL_RADIUS)
+            .padding({ left: 14, right: 14 })
+            .backgroundColor(AppGlass.TINT)
+            .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
             .onClick(() => {
               this.askDeleteSlot(entry);
             })
         }
-        .margin({ top: 2 })
+        .margin({ top: 1 })
       }
       .layoutWeight(1)
       .alignItems(HorizontalAlign.Start)
 
-      Column({ space: 3 }) {
+      Column({ space: 4 }) {
         Button(entry.slot.taken ? '✓' : '')
           .type(ButtonType.Circle)
-          .width(44)
-          .height(44)
+          .borderRadius(AppGlass.CONTROL_RADIUS)
+          .width(46)
+          .height(46)
           .fontSize(22)
           .fontWeight(FontWeight.Bold)
-          .fontColor(entry.slot.taken ? AppColors.ON_PRIMARY : AppColors.PRIMARY)
-          .backgroundColor(entry.slot.taken ? AppColors.PRIMARY : Color.Transparent)
-          .border({ width: 2, color: AppColors.PRIMARY })
+          .fontColor(AppColors.PRIMARY)
+          .backgroundBlurStyle(AppGlass.BLUR)
+          .backgroundColor(entry.slot.taken ? AppGlass.TINT_PRIMARY : AppGlass.TINT)
+          .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
           .onClick(() => {
             this.toggleSlotTaken(entry.med.id, entry.slotIndex);
           })
         Text(entry.slot.taken ? '已服用' : '打卡')
-          .fontSize(11)
+          .fontSize(10)
+          .fontWeight(FontWeight.Medium)
           .fontColor(entry.slot.taken ? AppColors.MUTED : AppColors.PRIMARY)
       }
-      .width(50)
+      .width(48)
       .alignItems(HorizontalAlign.Center)
     }
     .width('100%')
-    .padding(14)
-    .backgroundColor(entry.slot.taken ? AppColors.SURFACE_2 : AppColors.SURFACE)
+    .padding({ left: 15, right: 13, top: 15, bottom: 13 })
+    .backgroundBlurStyle(entry.slot.taken ? AppGlass.BLUR : AppGlass.BLUR)
     .border({
-      width: this.nextEntryKey() === entry.key() ? 2 : 1,
-      color: this.nextEntryKey() === entry.key() ? AppColors.PRIMARY : AppColors.BORDER
+      width: this.nextEntryKey() === entry.key() ? 1.5 : 1,
+      color: this.nextEntryKey() === entry.key() ? '#80B5503A' : AppGlass.EDGE_STRONG
     })
-    .borderRadius(20)
-    .alignItems(VerticalAlign.Center)
+    .borderRadius(25)
+    .shadow({ radius: 20, color: entry.slot.taken ? '#105A382A' : AppColors.SHADOW, offsetX: 0, offsetY: 8 })
+    .alignItems(VerticalAlign.Top)
   }
 
   @Builder
   MedsPage() {
     Scroll() {
-      Column({ space: 14 }) {
+      Column({ space: 15 }) {
         Column({ space: 4 }) {
-          Text('共 ' + this.meds.length.toString() + ' 种药')
-            .fontSize(13)
-            .fontColor(AppColors.MUTED)
+          Text('共 ' + this.meds.length.toString() + ' 种药 · 按标签快速查找')
+            .fontSize(12)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(AppColors.PRIMARY)
+            .letterSpacing(0.5)
           Text('我的药单')
-            .fontSize(28)
+            .fontSize(31)
             .fontWeight(FontWeight.Bold)
             .fontColor(AppColors.TEXT)
-          Text('每一条都按演示说明书核对过；要改用法，会再问您一次。')
-            .fontSize(14)
+          Text('用法、药盒余量和提醒状态，都清楚记在这里。')
+            .fontSize(13)
             .fontColor(AppColors.MUTED)
-            .lineHeight(21)
+            .lineHeight(20)
         }
         .alignItems(HorizontalAlign.Start)
         .width('100%')
 
-        TextInput({ placeholder: '搜索药名或首字母，比如：蒲地蓝、pdl', text: this.medSearch })
+        Row({ space: 8 }) {
+          Text(this.activeMedCount().toString() + ' 种用药中')
+            .fontSize(11)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(AppColors.SUCCESS)
+            .backgroundColor(AppColors.SUCCESS_BG)
+            .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+            .borderRadius(14)
+          if (this.lowStockCount() > 0) {
+            Text(this.lowStockCount().toString() + ' 种待补药')
+              .fontSize(11)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(AppColors.DANGER)
+              .backgroundColor(AppColors.DANGER_BG)
+              .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+              .borderRadius(14)
+          }
+          if (this.pausedMedCount() > 0) {
+            Text(this.pausedMedCount().toString() + ' 种已暂停')
+              .fontSize(11)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(AppColors.MUTED)
+              .backgroundColor('#99FFFFFF')
+              .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+              .borderRadius(14)
+          }
+        }
+        .width('100%')
+
+        TextInput({ placeholder: '搜索药名或首字母，例如：蒲地蓝、pdl', text: this.medSearch })
           .width('100%')
-          .height(48)
+          .height(50)
           .fontSize(14)
           .fontColor(AppColors.TEXT)
-          .backgroundColor(AppColors.SURFACE)
-          .border({ width: 1, color: AppColors.BORDER })
-          .borderRadius(16)
-          .padding({ left: 14, right: 14 })
+          .placeholderColor(AppColors.MUTED)
+          .backgroundColor(Color.Transparent)
+          .backgroundBlurStyle(AppGlass.BLUR)
+          .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
+          .borderRadius(AppGlass.CONTROL_RADIUS)
+          .padding({ left: 16, right: 16 })
           .onChange((value: string) => {
             this.medSearch = value;
           })
 
-        ForEach(this.filteredMeds(), (med: Medication) => {
-          Column({ space: 10 }) {
-            Row({ space: 12 }) {
-              Text('药')
-                .fontSize(16)
-                .fontWeight(FontWeight.Bold)
-                .fontColor(AppColors.PRIMARY)
-                .width(42)
-                .height(42)
-                .textAlign(TextAlign.Center)
-                .backgroundColor(AppColors.PRIMARY_SOFT)
-                .borderRadius(14)
-              Column({ space: 3 }) {
-                Text(med.name)
-                  .fontSize(17)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor(AppColors.TEXT)
-                Text('每次 ' + med.dose + ' · ' + med.timing)
-                  .fontSize(13)
-                  .fontColor(AppColors.MUTED)
-                Text(this.medScheduleText(med) + ' · ' + med.frequency)
-                  .fontSize(13)
-                  .fontColor(AppColors.MUTED)
-                Text('首字母：' + this.medInitials(med))
-                  .fontSize(11)
-                  .fontColor(AppColors.MUTED)
-                Text(this.medSourceTag(med))
-                  .fontSize(11)
-                  .fontWeight(FontWeight.Medium)
-                  .fontColor((med.custom || med.aiReference) ? AppColors.ACCENT_TEXT : AppColors.SUCCESS)
-                  .backgroundColor((med.custom || med.aiReference) ? AppColors.ACCENT_SOFT : AppColors.SUCCESS_BG)
-                  .padding({ left: 8, right: 8, top: 2, bottom: 2 })
-                  .borderRadius(10)
-              }
-              .layoutWeight(1)
-              .alignItems(HorizontalAlign.Start)
-            }
-            .width('100%')
-            Row({ space: 10 }) {
-              Button('编辑')
-                .layoutWeight(1)
-                .height(38)
-                .fontSize(13)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(AppColors.PRIMARY)
-                .backgroundColor(AppColors.PRIMARY_SOFT)
-                .borderRadius(12)
+        Scroll() {
+          Row({ space: 8 }) {
+            ForEach(this.filterOptions(), (option: string) => {
+              Button(option)
+                .height(40)
+                .fontSize(12)
+                .fontWeight(this.medFilter === option ? FontWeight.Bold : FontWeight.Medium)
+                .fontColor(this.medFilter === option ? AppColors.PRIMARY_DARK : AppColors.MUTED)
+                .backgroundBlurStyle(AppGlass.BLUR)
+                .padding({ left: 14, right: 14 })
+                .borderRadius(AppGlass.CONTROL_RADIUS)
+                .backgroundColor(this.medFilter === option ? AppGlass.TINT_PRIMARY : AppGlass.TINT)
+                .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
                 .onClick(() => {
-                  this.openEditMed(med);
+                  this.medFilter = option;
                 })
-              Button('删除')
-                .layoutWeight(1)
-                .height(38)
-                .fontSize(13)
-                .fontColor(AppColors.DANGER)
-                .backgroundColor(AppColors.DANGER_BG)
-                .borderRadius(12)
-                .onClick(() => {
-                  this.askDeleteMed(med);
-                })
-            }
-            .width('100%')
+            }, (option: string) => option)
           }
-          .width('100%')
-          .padding(14)
-          .backgroundColor(AppColors.SURFACE)
-          .border({ width: 1, color: AppColors.BORDER })
-          .borderRadius(20)
-        }, (med: Medication) => this.medRenderKey(med))
+          .padding({ right: 12 })
+        }
+        .width('100%')
+        .scrollable(ScrollDirection.Horizontal)
+        .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
 
         if (this.filteredMeds().length === 0) {
-          Text('没有找到相关药物，换个药名或首字母试试。')
-            .fontSize(14)
-            .fontColor(AppColors.MUTED)
-            .width('100%')
-            .textAlign(TextAlign.Center)
-            .padding({ top: 20, bottom: 20 })
+          Column({ space: 8 }) {
+            Text('⌕')
+              .fontSize(25)
+              .fontColor(AppColors.PRIMARY)
+              .width(48)
+              .height(48)
+              .textAlign(TextAlign.Center)
+              .backgroundColor(AppColors.PRIMARY_SOFT)
+              .borderRadius(24)
+            Text(this.medSearch.trim().length > 0 ? '没有找到相关药物' : '这个分类里还没有药物')
+              .fontSize(15)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(AppColors.TEXT)
+            Text(this.medSearch.trim().length > 0 ? '换个药名、首字母，或切换标签再试试。' : '可以在编辑药物时添加自己的标签。')
+              .fontSize(12)
+              .fontColor(AppColors.MUTED)
+              .textAlign(TextAlign.Center)
+          }
+          .width('100%')
+          .padding({ top: 26, bottom: 26, left: 16, right: 16 })
+          .backgroundColor(Color.Transparent)
+          .backgroundBlurStyle(AppGlass.BLUR)
+          .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
+          .borderRadius(AppGlass.CARD_RADIUS)
+        } else {
+          Column({ space: 12 }) {
+            ForEach(this.filteredMeds(), (med: Medication) => {
+              this.MedCard(med)
+            }, (med: Medication) => this.medRenderKey(med))
+          }
+          .width('100%')
         }
 
         Text(AppText.DEMO_DATA_NOTE)
-          .fontSize(12)
+          .fontSize(11)
           .fontColor(AppColors.MUTED)
-          .lineHeight(19)
+          .lineHeight(18)
           .width('100%')
         Text(AppText.DISCLAIMER)
-          .fontSize(12)
+          .fontSize(11)
           .fontColor(AppColors.MUTED)
-          .lineHeight(19)
+          .lineHeight(18)
           .textAlign(TextAlign.Center)
           .width('100%')
       }
       .width('100%')
-      .padding({ left: 20, right: 20, bottom: 24 })
+      .padding({ left: 20, right: 20, top: 8, bottom: 22 })
       .alignItems(HorizontalAlign.Start)
     }
     .layoutWeight(1)
     .width('100%')
     .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.Spring)
+  }
+
+  @Builder
+  MedCard(med: Medication) {
+    Column({ space: 11 }) {
+      Row({ space: 12 }) {
+        Text('药')
+          .fontSize(16)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(med.paused ? AppColors.MUTED : AppColors.PRIMARY)
+          .width(44)
+          .height(44)
+          .textAlign(TextAlign.Center)
+          .backgroundColor(med.paused ? '#99FFFFFF' : AppColors.PRIMARY_SOFT)
+          .borderRadius(15)
+        Column({ space: 4 }) {
+          Text(med.name)
+            .fontSize(17)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(med.paused ? AppColors.MUTED : AppColors.TEXT)
+            .lineHeight(23)
+            .width('100%')
+          Text('每次 ' + med.dose + ' · ' + med.timing)
+            .fontSize(13)
+            .fontColor(AppColors.MUTED)
+            .width('100%')
+          if (med.tags.length > 0) {
+            Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap }) {
+              ForEach(med.tags, (tag: string) => {
+                Text('#' + tag)
+                  .fontSize(10)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(AppColors.PRIMARY_DARK)
+                  .backgroundColor('#99F4DED6')
+                  .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+                  .borderRadius(10)
+                  .margin({ right: 5, bottom: 4 })
+              }, (tag: string) => tag)
+            }
+            .width('100%')
+          }
+        }
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
+
+        Column({ space: 5 }) {
+          if (med.paused) {
+            Text('已暂停')
+              .fontSize(10)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(AppColors.MUTED)
+              .backgroundColor('#CCFFFFFF')
+              .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+              .borderRadius(10)
+          } else {
+            Text('提醒中')
+              .fontSize(10)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(AppColors.SUCCESS)
+              .backgroundColor(AppColors.SUCCESS_BG)
+              .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+              .borderRadius(10)
+          }
+          Text(this.stockText(med))
+            .fontSize(11)
+            .fontWeight(this.stockWarning(med).length > 0 ? FontWeight.Bold : FontWeight.Regular)
+            .fontColor(this.stockWarning(med).length > 0 ? this.stockAccent(med) : AppColors.MUTED)
+        }
+        .alignItems(HorizontalAlign.End)
+      }
+      .width('100%')
+      .alignItems(VerticalAlign.Top)
+
+      Divider()
+        .strokeWidth(1)
+        .color('#66FFFFFF')
+
+      Row({ space: 8 }) {
+        Text('每日安排')
+          .fontSize(11)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(AppColors.MUTED)
+        Text(this.medScheduleText(med) + ' · ' + med.frequency)
+          .fontSize(12)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(AppColors.TEXT)
+          .layoutWeight(1)
+      }
+      .width('100%')
+
+      if (this.stockWarning(med).length > 0 && !med.paused) {
+        Text('药盒提醒：' + this.stockWarning(med) + '，每次服用会自动扣减余量。')
+          .fontSize(11)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(this.stockAccent(med))
+          .backgroundColor(this.stockAccentBg(med))
+          .padding({ left: 10, right: 10, top: 7, bottom: 7 })
+          .borderRadius(12)
+          .width('100%')
+      }
+
+      if (med.paused) {
+        Text('已取消每日提醒，不会出现在今日时间轴；药单仍保留，可随时恢复。')
+          .fontSize(11)
+          .fontColor(AppColors.MUTED)
+          .lineHeight(17)
+          .width('100%')
+      }
+
+      Row({ space: 8 }) {
+        Text(this.medSourceTag(med))
+          .fontSize(10)
+          .fontWeight(FontWeight.Medium)
+          .fontColor((med.custom || med.aiReference) ? AppColors.ACCENT_TEXT : AppColors.SUCCESS)
+          .backgroundColor((med.custom || med.aiReference) ? AppColors.ACCENT_SOFT : AppColors.SUCCESS_BG)
+          .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+          .borderRadius(10)
+        Text('首字母 ' + this.medInitials(med))
+          .fontSize(10)
+          .fontColor(AppColors.MUTED)
+      }
+      .width('100%')
+
+      Row({ space: 8 }) {
+        Button('编辑')
+          .layoutWeight(1)
+          .height(44)
+          .fontSize(13)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(AppColors.PRIMARY)
+          .backgroundBlurStyle(AppGlass.BLUR)
+          .borderRadius(AppGlass.CONTROL_RADIUS)
+          .backgroundColor(AppGlass.TINT_PRIMARY)
+          .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
+          .onClick(() => {
+            this.openEditMed(med);
+          })
+        Button(med.paused ? '恢复提醒' : '暂停提醒')
+          .layoutWeight(1)
+          .height(44)
+          .fontSize(13)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(med.paused ? AppColors.SUCCESS : AppColors.WARN)
+          .backgroundBlurStyle(AppGlass.BLUR)
+          .borderRadius(AppGlass.CONTROL_RADIUS)
+          .backgroundColor(med.paused ? AppGlass.TINT_SUCCESS : AppGlass.TINT_WARN)
+          .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
+          .onClick(() => {
+            this.toggleMedPaused(med.id);
+          })
+        Button('删除')
+          .width(66)
+          .height(44)
+          .fontSize(13)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(AppColors.DANGER)
+          .backgroundBlurStyle(AppGlass.BLUR)
+          .borderRadius(AppGlass.CONTROL_RADIUS)
+          .backgroundColor(AppGlass.TINT_DANGER)
+          .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
+          .onClick(() => {
+            this.askDeleteMed(med);
+          })
+      }
+      .width('100%')
+    }
+    .width('100%')
+    .padding(15)
+    .backgroundBlurStyle(AppGlass.BLUR)
+    .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
+    .borderRadius(AppGlass.CARD_RADIUS)
+    .shadow({ radius: AppGlass.SHADOW_RADIUS, color: AppGlass.SHADOW_COLOR,
+      offsetX: 0, offsetY: AppGlass.SHADOW_Y })
+    .alignItems(HorizontalAlign.Start)
   }
 
   @Builder
   BottomNav() {
-    Column() {
-      Divider()
-        .strokeWidth(1)
-        .color(AppColors.BORDER)
-      Row() {
-        this.NavButton(0, '今日')
-        this.NavButton(1, '药单')
-      }
-      .width('100%')
-      .height(66)
-      .justifyContent(FlexAlign.SpaceAround)
-      .backgroundColor(AppColors.SURFACE)
+    Row({ space: 6 }) {
+      this.NavButton(0, '今日', '服药安排')
+      this.NavButton(1, '药单', '全部药物')
     }
     .width('100%')
-    .backgroundColor(AppColors.SURFACE)
+    .height(62)
+    .padding(5)
+    .backgroundBlurStyle(AppGlass.BLUR)
+    .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
+    .borderRadius(AppGlass.CARD_RADIUS)
+    .shadow({ radius: 26, color: '#305A382A', offsetX: 0, offsetY: 10 })
   }
 
   @Builder
-  NavButton(tab: number, label: string) {
-    Button(label)
-      .width(118)
-      .height(44)
-      .fontSize(15)
-      .fontWeight(this.activeTab === tab ? FontWeight.Bold : FontWeight.Medium)
-      .fontColor(this.activeTab === tab ? AppColors.PRIMARY : AppColors.MUTED)
-      .backgroundColor(this.activeTab === tab ? AppColors.PRIMARY_SOFT : Color.Transparent)
-      .borderRadius(14)
-      .onClick(() => {
-        this.activeTab = tab;
-      })
+  NavButton(tab: number, label: string, caption: string) {
+    Column({ space: 1 }) {
+      Text(label)
+        .fontSize(15)
+        .fontWeight(this.activeTab === tab ? FontWeight.Bold : FontWeight.Medium)
+        .fontColor(this.activeTab === tab ? AppColors.PRIMARY_DARK : AppColors.MUTED)
+      Text(caption)
+        .fontSize(9)
+        .fontColor(this.activeTab === tab ? AppColors.PRIMARY : AppColors.MUTED)
+    }
+    .layoutWeight(1)
+    .height(50)
+    .justifyContent(FlexAlign.Center)
+    .alignItems(HorizontalAlign.Center)
+    .backgroundColor(this.activeTab === tab ? AppGlass.TINT_PRIMARY : Color.Transparent)
+    .backgroundBlurStyle(this.activeTab === tab ? AppGlass.BLUR : BlurStyle.NONE)
+    .borderRadius(AppGlass.CONTROL_RADIUS)
+    .shadow(this.activeTab === tab ?
+      { radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR,
+        offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y } :
+      { radius: 0, color: Color.Transparent, offsetX: 0, offsetY: 0 })
+    .onClick(() => {
+      this.activeTab = tab;
+    })
   }
 
   @Builder
@@ -1438,20 +2305,24 @@ struct Index {
       Row({ space: 8 }) {
         Button('‹')
           .type(ButtonType.Circle)
-          .width(44)
-          .height(44)
-          .fontSize(30)
+          .borderRadius(AppGlass.CONTROL_RADIUS)
+          .width(42)
+          .height(42)
+          .fontSize(29)
+          .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.TEXT)
-          .backgroundColor(Color.Transparent)
+          .backgroundBlurStyle(AppGlass.BLUR)
+          .backgroundColor(AppGlass.TINT)
+          .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
           .onClick(() => {
             this.closeAddPage();
           })
         Column({ space: 1 }) {
-          Text('加一种药')
+          Text('问药 · 加药')
             .fontSize(19)
             .fontWeight(FontWeight.Bold)
             .fontColor(AppColors.TEXT)
-          Text('您来说，我帮您核对')
+          Text('先解答疑虑，再帮您核对用药')
             .fontSize(12)
             .fontColor(AppColors.MUTED)
         }
@@ -1481,7 +2352,7 @@ struct Index {
                 .width(22)
                 .height(22)
                 .color(AppColors.PRIMARY)
-              Text('正在理解，并按内置说明书核对…')
+              Text(this.agentActivity.length > 0 ? this.agentActivity : '正在处理…')
                 .fontSize(13)
                 .fontColor(AppColors.MUTED)
             }
@@ -1521,7 +2392,7 @@ struct Index {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(AppColors.BG)
+    .backgroundColor(Color.Transparent)
   }
 
   @Builder
@@ -1547,9 +2418,12 @@ struct Index {
         }
         .layoutWeight(1)
         .padding(12)
-        .backgroundColor(AppColors.SURFACE)
-        .border({ width: 1, color: AppColors.BORDER })
-        .borderRadius({ topLeft: 4, topRight: 18, bottomLeft: 18, bottomRight: 18 })
+        .backgroundColor(AppGlass.TINT)
+        .backgroundBlurStyle(AppGlass.BLUR)
+        .borderRadius({ topLeft: 8, topRight: AppGlass.CONTROL_RADIUS,
+          bottomLeft: AppGlass.CONTROL_RADIUS, bottomRight: AppGlass.CONTROL_RADIUS })
+        .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR,
+          offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
       }
       .width('100%')
       .alignItems(VerticalAlign.Top)
@@ -1558,11 +2432,16 @@ struct Index {
         Blank()
         Text(item.text)
           .fontSize(15)
-          .fontColor(AppColors.ON_PRIMARY)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(AppColors.PRIMARY_DARK)
           .lineHeight(23)
           .padding(12)
-          .backgroundColor(AppColors.PRIMARY)
-          .borderRadius({ topLeft: 18, topRight: 4, bottomLeft: 18, bottomRight: 18 })
+          .backgroundColor(AppGlass.TINT_PRIMARY)
+          .backgroundBlurStyle(AppGlass.BLUR)
+          .borderRadius({ topLeft: AppGlass.CONTROL_RADIUS, topRight: 8,
+            bottomLeft: AppGlass.CONTROL_RADIUS, bottomRight: AppGlass.CONTROL_RADIUS })
+          .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR,
+            offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
           .constraintSize({ maxWidth: '82%' })
       }
       .width('100%')
@@ -1574,7 +2453,7 @@ struct Index {
   QuickArea() {
     Column({ space: 8 }) {
       if (this.addStep === 'input') {
-        Text('不知道怎么说？点一句试试：')
+        Text('可以直接点一句，也可以自己输入：')
           .fontSize(12)
           .fontColor(AppColors.MUTED)
           .width('100%')
@@ -1586,6 +2465,7 @@ struct Index {
           this.QuickText('布洛芬混悬液')
           this.QuickText('小柴胡颗粒')
           this.QuickText('感冒灵和泰诺能同吃吗')
+          this.QuickText('这个999感冒药可不可以吃完面条以后吃啊')
         }
         .width('100%')
       }
@@ -1601,10 +2481,9 @@ struct Index {
             }, (option: string) => option)
           }
           if (this.askField === 'frequency') {
-            this.QuickText('每天 1 次')
-            this.QuickText('每天 2 次')
-            this.QuickText('每天 3 次')
-            this.QuickText('每天 4 次')
+            ForEach(this.frequencyOptionsForDraft(), (option: string) => {
+              this.QuickText(option)
+            }, (option: string) => option)
           }
           if (this.askField === 'schedule') {
             ForEach(this.scheduleOptionsForDraft(), (option: string) => {
@@ -1619,6 +2498,18 @@ struct Index {
         }
         .width('100%')
       }
+      if (this.addStep !== 'input' && this.addStep !== 'askField' && this.addStep !== 'thinking') {
+        Text('还有疑问？可以直接输入，也可以点一句：')
+          .fontSize(12)
+          .fontColor(AppColors.MUTED)
+          .width('100%')
+        Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap }) {
+          this.QuickText('这个药有什么副作用？')
+          this.QuickText('这个药饭前还是饭后吃？')
+          this.QuickText('用药期间要注意什么？')
+        }
+        .width('100%')
+      }
     }
     .width('100%')
     .padding({ top: 4 })
@@ -1628,21 +2519,19 @@ struct Index {
   @Builder
   QuickText(value: string) {
     Button(value)
-      .height(40)
+      .height(44)
       .fontSize(13)
+      .fontWeight(FontWeight.Medium)
       .fontColor(AppColors.TEXT)
-      .backgroundColor(AppColors.SURFACE)
-      .border({ width: 1, color: AppColors.BORDER })
-      .borderRadius(20)
-      .padding({ left: 12, right: 12 })
+      .backgroundBlurStyle(AppGlass.BLUR)
+      .borderRadius(AppGlass.CONTROL_RADIUS)
+      .padding({ left: 14, right: 14 })
       .margin({ right: 8, bottom: 8 })
       .enabled(!this.agentBusy)
+      .backgroundColor(AppGlass.TINT)
+      .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
       .onClick(() => {
-        if (this.addStep === 'askField') {
-          this.answerQuick(value);
-        } else {
-          this.sendText(value);
-        }
+        this.submitConversationText(value);
       })
   }
 
@@ -1657,26 +2546,42 @@ struct Index {
         .height(50)
         .fontSize(15)
         .fontColor(AppColors.TEXT)
-        .backgroundColor(AppColors.SURFACE)
-        .border({ width: 1, color: AppColors.BORDER })
-        .borderRadius(25)
+        .placeholderColor(AppColors.MUTED)
+        .backgroundColor(Color.Transparent)
+        .backgroundBlurStyle(AppGlass.BLUR)
+        .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
+        .borderRadius(AppGlass.CONTROL_RADIUS)
         .padding({ left: 16, right: 16 })
-        .enabled(this.composerEnabled())
+        .enabled(true)
+        .enableKeyboardOnFocus(true)
+        .enterKeyType(EnterKeyType.Send)
         .onChange((value: string) => {
           this.userInput = value;
         })
-        .onSubmit(() => {
+        .onEditChange((isEditing: boolean) => {
+          if (isEditing) {
+            this.requestSoftKeyboard();
+          }
+        })
+        .onClick(() => {
+          this.requestSoftKeyboard();
+        })
+        .onSubmit((enterKey: EnterKeyType, event: SubmitEvent) => {
           this.sendUserInput();
+          event.keepEditableState();
         })
       Button('发送')
         .width(76)
         .height(50)
         .fontSize(15)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(AppColors.ON_PRIMARY)
-        .backgroundColor(AppColors.PRIMARY)
-        .borderRadius(25)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(AppColors.PRIMARY_DARK)
+        .backgroundBlurStyle(AppGlass.BLUR)
+        .borderRadius(AppGlass.CONTROL_RADIUS)
+        .opacity(this.composerEnabled() ? 1 : 0.55)
         .enabled(this.composerEnabled())
+        .backgroundColor(AppGlass.TINT_PRIMARY)
+        .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
         .onClick(() => {
           this.sendUserInput();
         })
@@ -1756,10 +2661,12 @@ struct Index {
         .width('100%')
         .height(46)
         .fontSize(14)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(AppColors.ON_PRIMARY)
-        .backgroundColor(AppColors.PRIMARY)
-        .borderRadius(14)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(AppColors.PRIMARY_DARK)
+        .backgroundBlurStyle(AppGlass.BLUR)
+        .borderRadius(AppGlass.CONTROL_RADIUS)
+        .backgroundColor(AppGlass.TINT_PRIMARY)
+        .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
         .onClick(() => {
           this.useGuide();
         })
@@ -1768,9 +2675,10 @@ struct Index {
         .height(44)
         .fontSize(14)
         .fontColor(AppColors.WARN)
-        .backgroundColor(Color.Transparent)
-        .border({ width: 1, color: AppColors.ACCENT })
-        .borderRadius(14)
+        .backgroundBlurStyle(AppGlass.BLUR)
+        .borderRadius(AppGlass.CONTROL_RADIUS)
+        .backgroundColor(AppGlass.TINT_WARN)
+        .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
         .onClick(() => {
           this.useDoctor();
         })
@@ -1782,9 +2690,9 @@ struct Index {
     }
     .width('100%')
     .padding(14)
-    .backgroundColor(AppColors.ACCENT_SOFT)
-    .border({ width: 1, color: AppColors.ACCENT })
-    .borderRadius(20)
+    .backgroundBlurStyle(AppGlass.BLUR)
+    .border({ width: AppGlass.BORDER_WIDTH, color: AppColors.WARN_EDGE })
+    .borderRadius(AppGlass.CARD_RADIUS)
     .alignItems(HorizontalAlign.Start)
   }
 
@@ -1818,10 +2726,12 @@ struct Index {
         .width('100%')
         .height(46)
         .fontSize(14)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(AppColors.ON_PRIMARY)
-        .backgroundColor(AppColors.PRIMARY)
-        .borderRadius(14)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(AppColors.PRIMARY_DARK)
+        .backgroundBlurStyle(AppGlass.BLUR)
+        .borderRadius(AppGlass.CONTROL_RADIUS)
+        .backgroundColor(AppGlass.TINT_PRIMARY)
+        .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
         .onClick(() => {
           this.askDoctorInstead();
         })
@@ -1830,18 +2740,19 @@ struct Index {
         .height(44)
         .fontSize(14)
         .fontColor(AppColors.DANGER)
-        .backgroundColor(Color.Transparent)
-        .border({ width: 1, color: AppColors.DANGER })
-        .borderRadius(14)
+        .backgroundBlurStyle(AppGlass.BLUR)
+        .borderRadius(AppGlass.CONTROL_RADIUS)
+        .backgroundColor(AppGlass.TINT_DANGER)
+        .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
         .onClick(() => {
           this.confirmDoctorUse();
         })
     }
     .width('100%')
     .padding(14)
-    .backgroundColor(AppColors.DANGER_BG)
-    .border({ width: 1, color: AppColors.DANGER })
-    .borderRadius(20)
+    .backgroundBlurStyle(AppGlass.BLUR)
+    .border({ width: AppGlass.BORDER_WIDTH, color: AppColors.DANGER_EDGE })
+    .borderRadius(AppGlass.CARD_RADIUS)
     .alignItems(HorizontalAlign.Start)
   }
 
@@ -1887,8 +2798,9 @@ struct Index {
       }
       .width('100%')
       .padding({ left: 12, right: 12 })
-      .backgroundColor(AppColors.SURFACE_2)
-      .borderRadius(14)
+      .backgroundBlurStyle(AppGlass.BLUR)
+      .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
+      .borderRadius(AppGlass.CONTROL_RADIUS)
 
       if (this.draftAiReference()) {
         Text('该药不在内置演示库，以上内容由 AI 参考公开说明书常识整理，可能有误。请拿药盒核对剂量、频次和禁忌后再保存。')
@@ -1906,10 +2818,12 @@ struct Index {
         .width('100%')
         .height(48)
         .fontSize(15)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(AppColors.ON_PRIMARY)
-        .backgroundColor(AppColors.PRIMARY)
-        .borderRadius(14)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(AppColors.PRIMARY_DARK)
+        .backgroundBlurStyle(AppGlass.BLUR)
+        .borderRadius(AppGlass.CONTROL_RADIUS)
+        .backgroundColor(AppGlass.TINT_PRIMARY)
+        .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
         .onClick(() => {
           this.confirmAdd();
         })
@@ -1918,18 +2832,19 @@ struct Index {
         .height(42)
         .fontSize(14)
         .fontColor(AppColors.MUTED)
-        .backgroundColor(Color.Transparent)
-        .border({ width: 1, color: AppColors.BORDER })
-        .borderRadius(14)
+        .backgroundBlurStyle(AppGlass.BLUR)
+        .borderRadius(AppGlass.CONTROL_RADIUS)
+        .backgroundColor(AppGlass.TINT)
+        .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
         .onClick(() => {
           this.cancelAdd();
         })
     }
     .width('100%')
     .padding(14)
-    .backgroundColor(AppColors.SURFACE)
-    .border({ width: 2, color: AppColors.PRIMARY })
-    .borderRadius(20)
+    .backgroundBlurStyle(AppGlass.BLUR)
+    .border({ width: AppGlass.BORDER_WIDTH, color: AppColors.PRIMARY_EDGE })
+    .borderRadius(AppGlass.CARD_RADIUS)
     .alignItems(HorizontalAlign.Start)
   }
 
@@ -1987,18 +2902,20 @@ struct Index {
           .lineHeight(19)
           .width('100%')
           .padding(10)
-          .backgroundColor(AppColors.SURFACE)
-          .border({ width: 1, color: AppColors.BORDER })
-          .borderRadius(12)
+          .backgroundBlurStyle(AppGlass.BLUR)
+          .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
+          .borderRadius(AppGlass.CONTROL_RADIUS)
       }
       Button('先不吃，问问医生')
         .width('100%')
         .height(48)
         .fontSize(15)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(AppColors.ON_PRIMARY)
-        .backgroundColor(AppColors.PRIMARY)
-        .borderRadius(14)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(AppColors.PRIMARY_DARK)
+        .backgroundBlurStyle(AppGlass.BLUR)
+        .borderRadius(AppGlass.CONTROL_RADIUS)
+        .backgroundColor(AppGlass.TINT_PRIMARY)
+        .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
         .onClick(() => {
           this.riskDecline();
         })
@@ -2007,18 +2924,19 @@ struct Index {
         .height(42)
         .fontSize(14)
         .fontColor(AppColors.DANGER)
-        .backgroundColor(Color.Transparent)
-        .border({ width: 1, color: AppColors.DANGER })
-        .borderRadius(14)
+        .backgroundBlurStyle(AppGlass.BLUR)
+        .borderRadius(AppGlass.CONTROL_RADIUS)
+        .backgroundColor(AppGlass.TINT_DANGER)
+        .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
         .onClick(() => {
           this.toggleWhy();
         })
     }
     .width('100%')
     .padding(14)
-    .backgroundColor(AppColors.DANGER_BG)
-    .border({ width: 1, color: AppColors.DANGER })
-    .borderRadius(20)
+    .backgroundBlurStyle(AppGlass.BLUR)
+    .border({ width: AppGlass.BORDER_WIDTH, color: AppColors.DANGER_EDGE })
+    .borderRadius(AppGlass.CARD_RADIUS)
     .alignItems(HorizontalAlign.Start)
   }
 
@@ -2045,18 +2963,21 @@ struct Index {
         .width('100%')
         .height(44)
         .fontSize(14)
-        .fontColor(AppColors.PRIMARY)
-        .backgroundColor(AppColors.PRIMARY_SOFT)
-        .borderRadius(14)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(AppColors.PRIMARY_DARK)
+        .backgroundBlurStyle(AppGlass.BLUR)
+        .borderRadius(AppGlass.CONTROL_RADIUS)
+        .backgroundColor(AppGlass.TINT_PRIMARY)
+        .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
         .onClick(() => {
           this.ackAlready();
         })
     }
     .width('100%')
     .padding(14)
-    .backgroundColor(AppColors.SURFACE)
-    .border({ width: 1, color: AppColors.BORDER })
-    .borderRadius(20)
+    .backgroundBlurStyle(AppGlass.BLUR)
+    .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
+    .borderRadius(AppGlass.CARD_RADIUS)
     .alignItems(HorizontalAlign.Start)
   }
 
@@ -2066,10 +2987,12 @@ struct Index {
       .width('100%')
       .height(46)
       .fontSize(15)
-      .fontWeight(FontWeight.Medium)
-      .fontColor(AppColors.ON_PRIMARY)
-      .backgroundColor(AppColors.PRIMARY)
-      .borderRadius(14)
+      .fontWeight(FontWeight.Bold)
+      .fontColor(AppColors.PRIMARY_DARK)
+      .backgroundBlurStyle(AppGlass.BLUR)
+      .borderRadius(AppGlass.CONTROL_RADIUS)
+      .backgroundColor(AppGlass.TINT_PRIMARY)
+      .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
       .onClick(() => {
         this.goHomeFromAdd();
       })
@@ -2081,11 +3004,15 @@ struct Index {
       Row({ space: 8 }) {
         Button('‹')
           .type(ButtonType.Circle)
-          .width(44)
-          .height(44)
-          .fontSize(30)
+          .borderRadius(AppGlass.CONTROL_RADIUS)
+          .width(42)
+          .height(42)
+          .fontSize(29)
+          .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.TEXT)
-          .backgroundColor(Color.Transparent)
+          .backgroundBlurStyle(AppGlass.BLUR)
+          .backgroundColor(AppGlass.TINT)
+          .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
           .onClick(() => {
             this.closeEdit();
           })
@@ -2119,9 +3046,9 @@ struct Index {
           }
           .width('100%')
           .padding(14)
-          .backgroundColor(AppColors.SURFACE)
-          .border({ width: 1, color: AppColors.BORDER })
-          .borderRadius(18)
+          .backgroundBlurStyle(AppGlass.BLUR)
+          .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
+          .borderRadius(AppGlass.CARD_RADIUS)
           .alignItems(HorizontalAlign.Start)
 
           Column({ space: 8 }) {
@@ -2159,8 +3086,9 @@ struct Index {
               }
               .width(112)
               .height(136)
-              .backgroundColor(AppColors.SURFACE_2)
-              .borderRadius(16)
+              .backgroundBlurStyle(AppGlass.BLUR)
+              .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
+              .borderRadius(AppGlass.CONTROL_RADIUS)
 
               Column({ space: 7 }) {
                 Text('单位（自己填）')
@@ -2169,14 +3097,16 @@ struct Index {
                   .width('100%')
                 TextInput({ placeholder: '如：片、袋、支、毫升', text: this.editDoseUnit })
                   .width('100%')
-                  .height(48)
+                  .height(50)
                   .fontSize(16)
                   .fontWeight(FontWeight.Medium)
                   .fontColor(AppColors.TEXT)
-                  .backgroundColor(AppColors.SURFACE)
-                  .border({ width: 1, color: AppColors.BORDER })
-                  .borderRadius(14)
-                  .padding({ left: 12, right: 12 })
+                  .placeholderColor(AppColors.MUTED)
+                  .backgroundColor(Color.Transparent)
+                  .backgroundBlurStyle(AppGlass.BLUR)
+                  .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
+                  .borderRadius(AppGlass.CONTROL_RADIUS)
+                  .padding({ left: 16, right: 16 })
                   .maxLength(12)
                   .onChange((value: string) => {
                     this.editDoseUnit = value;
@@ -2209,9 +3139,9 @@ struct Index {
           }
           .width('100%')
           .padding(14)
-          .backgroundColor(AppColors.SURFACE)
-          .border({ width: 1, color: AppColors.BORDER })
-          .borderRadius(18)
+          .backgroundBlurStyle(AppGlass.BLUR)
+          .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
+          .borderRadius(AppGlass.CARD_RADIUS)
           .alignItems(HorizontalAlign.Start)
 
           Column({ space: 8 }) {
@@ -2274,9 +3204,9 @@ struct Index {
           }
           .width('100%')
           .padding(14)
-          .backgroundColor(AppColors.SURFACE)
-          .border({ width: 1, color: AppColors.BORDER })
-          .borderRadius(18)
+          .backgroundBlurStyle(AppGlass.BLUR)
+          .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
+          .borderRadius(AppGlass.CARD_RADIUS)
           .alignItems(HorizontalAlign.Start)
 
           Column({ space: 8 }) {
@@ -2288,14 +3218,16 @@ struct Index {
             Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap }) {
               ForEach(this.editScheduleOptions(), (option: string) => {
                 Button(option)
-                  .height(40)
+                  .height(44)
                   .fontSize(13)
-                  .fontColor(this.isEditPeriodsMatch(option) ? AppColors.ON_PRIMARY : AppColors.TEXT)
-                  .backgroundColor(this.isEditPeriodsMatch(option) ? AppColors.PRIMARY : AppColors.SURFACE)
-                  .border({ width: 1, color: this.isEditPeriodsMatch(option) ? AppColors.PRIMARY : AppColors.BORDER })
-                  .padding({ left: 12, right: 12 })
+                  .fontWeight(this.isEditPeriodsMatch(option) ? FontWeight.Bold : FontWeight.Medium)
+                  .fontColor(this.isEditPeriodsMatch(option) ? AppColors.PRIMARY_DARK : AppColors.TEXT)
+                  .backgroundBlurStyle(AppGlass.BLUR)
+                  .padding({ left: 14, right: 14 })
                   .margin({ right: 8, bottom: 8 })
-                  .borderRadius(20)
+                  .borderRadius(AppGlass.CONTROL_RADIUS)
+                  .backgroundColor(this.isEditPeriodsMatch(option) ? AppGlass.TINT_PRIMARY : AppGlass.TINT)
+                  .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
                   .onClick(() => {
                     this.selectEditPeriod(option);
                   })
@@ -2305,9 +3237,9 @@ struct Index {
           }
           .width('100%')
           .padding(14)
-          .backgroundColor(AppColors.SURFACE)
-          .border({ width: 1, color: AppColors.BORDER })
-          .borderRadius(18)
+          .backgroundBlurStyle(AppGlass.BLUR)
+          .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
+          .borderRadius(AppGlass.CARD_RADIUS)
           .alignItems(HorizontalAlign.Start)
 
           Column({ space: 8 }) {
@@ -2318,14 +3250,16 @@ struct Index {
             Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap }) {
               ForEach(['饭前', '饭后', '随餐', '未特别交代'], (timing: string) => {
                 Button(timing)
-                  .height(40)
+                  .height(44)
                   .fontSize(13)
-                  .fontColor(this.editTiming === timing ? AppColors.ON_PRIMARY : AppColors.TEXT)
-                  .backgroundColor(this.editTiming === timing ? AppColors.PRIMARY : AppColors.SURFACE)
-                  .border({ width: 1, color: this.editTiming === timing ? AppColors.PRIMARY : AppColors.BORDER })
-                  .padding({ left: 12, right: 12 })
+                  .fontWeight(this.editTiming === timing ? FontWeight.Bold : FontWeight.Medium)
+                  .fontColor(this.editTiming === timing ? AppColors.PRIMARY_DARK : AppColors.TEXT)
+                  .backgroundBlurStyle(AppGlass.BLUR)
+                  .padding({ left: 14, right: 14 })
                   .margin({ right: 8, bottom: 8 })
-                  .borderRadius(20)
+                  .borderRadius(AppGlass.CONTROL_RADIUS)
+                  .backgroundColor(this.editTiming === timing ? AppGlass.TINT_PRIMARY : AppGlass.TINT)
+                  .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
                   .onClick(() => {
                     this.editTiming = timing;
                   })
@@ -2335,19 +3269,190 @@ struct Index {
           }
           .width('100%')
           .padding(14)
-          .backgroundColor(AppColors.SURFACE)
-          .border({ width: 1, color: AppColors.BORDER })
-          .borderRadius(18)
+          .backgroundBlurStyle(AppGlass.BLUR)
+          .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
+          .borderRadius(AppGlass.CARD_RADIUS)
+          .alignItems(HorizontalAlign.Start)
+
+          Column({ space: 10 }) {
+            Row() {
+              Column({ space: 2 }) {
+                Text('药盒余量')
+                  .fontSize(15)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(AppColors.TEXT)
+                Text('打卡一次，自动扣减一次用量；撤销打卡会自动加回。')
+                  .fontSize(11)
+                  .fontColor(AppColors.MUTED)
+                  .lineHeight(17)
+              }
+              .layoutWeight(1)
+              .alignItems(HorizontalAlign.Start)
+              Text('可选')
+                .fontSize(10)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(AppColors.ACCENT_TEXT)
+                .backgroundColor(AppColors.ACCENT_SOFT)
+                .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+                .borderRadius(10)
+            }
+            .width('100%')
+            .alignItems(VerticalAlign.Top)
+
+            Row({ space: 10 }) {
+              TextInput({ placeholder: '例如 14；留空表示暂不统计', text: this.editStockInput })
+                .type(InputType.NUMBER_DECIMAL)
+                .layoutWeight(1)
+                .height(50)
+                .fontSize(17)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(AppColors.TEXT)
+                .placeholderColor(AppColors.MUTED)
+                .backgroundColor(Color.Transparent)
+                .backgroundBlurStyle(AppGlass.BLUR)
+                .border({ width: AppGlass.BORDER_WIDTH,
+                  color: this.editStockInput.trim().length > 0 && this.parseStockInput() === null ?
+                    AppColors.DANGER_EDGE : AppGlass.EDGE_STRONG })
+                .borderRadius(AppGlass.CONTROL_RADIUS)
+                .padding({ left: 16, right: 16 })
+                .maxLength(8)
+                .onChange((value: string) => {
+                  this.editStockInput = value;
+                })
+              Text(this.doseUnitFromText(this.editDoseText()))
+                .fontSize(15)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(AppColors.MUTED)
+            }
+            .width('100%')
+
+            if (this.editStockInput.trim().length > 0 && this.parseStockInput() === null) {
+              Text('请输入 0 或正数，最多保留两位小数。')
+                .fontSize(11)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(AppColors.DANGER)
+                .width('100%')
+            } else {
+              Row({ space: 8 }) {
+                Button('暂不统计')
+                  .height(40)
+                  .fontSize(12)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(this.editStockInput.trim().length === 0 ? AppColors.PRIMARY_DARK : AppColors.MUTED)
+                  .backgroundBlurStyle(AppGlass.BLUR)
+                  .borderRadius(AppGlass.CONTROL_RADIUS)
+                  .padding({ left: 14, right: 14 })
+                  .backgroundColor(this.editStockInput.trim().length === 0 ? AppGlass.TINT_PRIMARY : AppGlass.TINT)
+                  .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
+                  .onClick(() => {
+                    this.editStockInput = '';
+                  })
+                Button('用完了（0）')
+                  .height(40)
+                  .fontSize(12)
+                  .fontWeight(FontWeight.Medium)
+                  .fontColor(this.editStockInput.trim() === '0' ? AppColors.DANGER : AppColors.MUTED)
+                  .backgroundBlurStyle(AppGlass.BLUR)
+                  .borderRadius(AppGlass.CONTROL_RADIUS)
+                  .padding({ left: 14, right: 14 })
+                  .backgroundColor(this.editStockInput.trim() === '0' ? AppGlass.TINT_DANGER : AppGlass.TINT)
+                  .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
+                  .onClick(() => {
+                    this.editStockInput = '0';
+                  })
+              }
+              .width('100%')
+            }
+          }
+          .width('100%')
+          .padding(15)
+          .backgroundBlurStyle(AppGlass.BLUR)
+          .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
+          .borderRadius(AppGlass.CARD_RADIUS)
+          .shadow({ radius: 18, color: AppColors.SHADOW, offsetX: 0, offsetY: 7 })
+          .alignItems(HorizontalAlign.Start)
+
+          Column({ space: 10 }) {
+            Row() {
+              Column({ space: 2 }) {
+                Text('我的标签')
+                  .fontSize(15)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(AppColors.TEXT)
+                Text('可按病名、疗程或习惯命名，之后在药单里一点就能筛选。')
+                  .fontSize(11)
+                  .fontColor(AppColors.MUTED)
+                  .lineHeight(17)
+              }
+              .layoutWeight(1)
+              .alignItems(HorizontalAlign.Start)
+              Text('最多 6 个')
+                .fontSize(10)
+                .fontColor(AppColors.MUTED)
+            }
+            .width('100%')
+            .alignItems(VerticalAlign.Top)
+
+            TextInput({ placeholder: '如：降压药、长期用药（用顿号或逗号分隔）', text: this.editTagsInput })
+              .height(50)
+              .fontSize(14)
+              .fontColor(AppColors.TEXT)
+              .placeholderColor(AppColors.MUTED)
+              .backgroundColor(Color.Transparent)
+              .backgroundBlurStyle(AppGlass.BLUR)
+              .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
+              .borderRadius(AppGlass.CONTROL_RADIUS)
+              .padding({ left: 16, right: 16 })
+              .maxLength(80)
+              .onChange((value: string) => {
+                this.editTagsInput = value;
+              })
+
+            if (this.existingTagOptions().length > 0) {
+              Text('已有标签 · 点一下选用，再点一下取消')
+                .fontSize(11)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(AppColors.MUTED)
+                .width('100%')
+              Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap }) {
+                ForEach(this.existingTagOptions(), (tag: string) => {
+                  Button('#' + tag)
+                    .height(40)
+                    .fontSize(12)
+                    .fontWeight(FontWeight.Medium)
+                    .fontColor(this.editTagSelected(tag) ? AppColors.PRIMARY_DARK : AppColors.MUTED)
+                    .backgroundBlurStyle(AppGlass.BLUR)
+                    .padding({ left: 14, right: 14 })
+                    .margin({ right: 8, bottom: 8 })
+                    .borderRadius(AppGlass.CONTROL_RADIUS)
+                    .backgroundColor(this.editTagSelected(tag) ? AppGlass.TINT_PRIMARY : AppGlass.TINT)
+                    .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
+                    .onClick(() => {
+                      this.toggleEditTag(tag);
+                    })
+                }, (tag: string) => tag)
+              }
+              .width('100%')
+            }
+          }
+          .width('100%')
+          .padding(15)
+          .backgroundBlurStyle(AppGlass.BLUR)
+          .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
+          .borderRadius(AppGlass.CARD_RADIUS)
+          .shadow({ radius: 18, color: AppColors.SHADOW, offsetX: 0, offsetY: 7 })
           .alignItems(HorizontalAlign.Start)
 
           Button('保存修改')
             .width('100%')
             .height(50)
             .fontSize(16)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(AppColors.ON_PRIMARY)
-            .backgroundColor(AppColors.PRIMARY)
-            .borderRadius(16)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(AppColors.PRIMARY_DARK)
+            .backgroundBlurStyle(AppGlass.BLUR)
+            .borderRadius(AppGlass.CONTROL_RADIUS)
+            .backgroundColor(AppGlass.TINT_PRIMARY)
+            .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
             .onClick(() => {
               this.saveEdit();
             })
@@ -2355,9 +3460,12 @@ struct Index {
             .width('100%')
             .height(44)
             .fontSize(14)
+            .fontWeight(FontWeight.Medium)
             .fontColor(AppColors.DANGER)
-            .backgroundColor(AppColors.DANGER_BG)
-            .borderRadius(14)
+            .backgroundBlurStyle(AppGlass.BLUR)
+            .borderRadius(AppGlass.CONTROL_RADIUS)
+            .backgroundColor(AppGlass.TINT_DANGER)
+            .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
             .onClick(() => {
               const med: Medication | null = this.editMed();
               if (med !== null) {
@@ -2369,9 +3477,10 @@ struct Index {
             .height(44)
             .fontSize(14)
             .fontColor(AppColors.MUTED)
-            .backgroundColor(Color.Transparent)
-            .border({ width: 1, color: AppColors.BORDER })
-            .borderRadius(14)
+            .backgroundBlurStyle(AppGlass.BLUR)
+            .borderRadius(AppGlass.CONTROL_RADIUS)
+            .backgroundColor(AppGlass.TINT)
+            .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
             .onClick(() => {
               this.closeEdit();
             })
@@ -2386,7 +3495,7 @@ struct Index {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(AppColors.BG)
+    .backgroundColor(Color.Transparent)
   }
 
   @Builder
@@ -2395,11 +3504,15 @@ struct Index {
       Row({ space: 8 }) {
         Button('‹')
           .type(ButtonType.Circle)
-          .width(44)
-          .height(44)
-          .fontSize(30)
+          .borderRadius(AppGlass.CONTROL_RADIUS)
+          .width(42)
+          .height(42)
+          .fontSize(29)
+          .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.TEXT)
-          .backgroundColor(Color.Transparent)
+          .backgroundBlurStyle(AppGlass.BLUR)
+          .backgroundColor(AppGlass.TINT)
+          .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
           .onClick(() => {
             this.showSettings = false;
           })
@@ -2423,7 +3536,7 @@ struct Index {
               .fontSize(18)
               .fontWeight(FontWeight.Bold)
               .fontColor(AppColors.TEXT)
-            Text('填写 DeepSeek Key 后，联调时会优先使用在线意图识别；不填也能用本地规则完成全部演示。')
+            Text('填写 DeepSeek Key 后，加药时优先使用在线意图识别，也可在询问页自由提问用药信息；不填仍可用本地规则完成演示。')
               .fontSize(13)
               .fontColor(AppColors.MUTED)
               .lineHeight(20)
@@ -2435,10 +3548,12 @@ struct Index {
               .height(50)
               .fontSize(15)
               .fontColor(AppColors.TEXT)
-              .backgroundColor(AppColors.SURFACE)
-              .border({ width: 1, color: AppColors.BORDER })
-              .borderRadius(14)
-              .padding({ left: 14, right: 14 })
+              .placeholderColor(AppColors.MUTED)
+              .backgroundColor(Color.Transparent)
+              .backgroundBlurStyle(AppGlass.BLUR)
+              .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
+              .borderRadius(AppGlass.CONTROL_RADIUS)
+              .padding({ left: 16, right: 16 })
               .onChange((value: string) => {
                 this.apiKeyInput = value;
               })
@@ -2447,10 +3562,12 @@ struct Index {
                 .layoutWeight(1)
                 .height(44)
                 .fontSize(14)
-                .fontWeight(FontWeight.Medium)
-                .fontColor(AppColors.ON_PRIMARY)
-                .backgroundColor(AppColors.PRIMARY)
-                .borderRadius(14)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(AppColors.PRIMARY_DARK)
+                .backgroundBlurStyle(AppGlass.BLUR)
+                .borderRadius(AppGlass.CONTROL_RADIUS)
+                .backgroundColor(AppGlass.TINT_PRIMARY)
+                .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
                 .onClick(() => {
                   this.saveApiKey();
                 })
@@ -2459,8 +3576,10 @@ struct Index {
                 .height(44)
                 .fontSize(14)
                 .fontColor(AppColors.MUTED)
-                .backgroundColor(AppColors.SURFACE_2)
-                .borderRadius(14)
+                .backgroundBlurStyle(AppGlass.BLUR)
+                .borderRadius(AppGlass.CONTROL_RADIUS)
+                .backgroundColor(AppGlass.TINT)
+                .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
                 .onClick(() => {
                   this.clearApiKey();
                 })
@@ -2471,10 +3590,11 @@ struct Index {
               .fontColor(this.apiKey.trim().length > 0 ? AppColors.SUCCESS : AppColors.MUTED)
           }
           .width('100%')
-          .padding(14)
-          .backgroundColor(AppColors.SURFACE)
-          .border({ width: 1, color: AppColors.BORDER })
-          .borderRadius(20)
+          .padding(16)
+          .backgroundBlurStyle(AppGlass.BLUR)
+          .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
+          .borderRadius(AppGlass.CARD_RADIUS)
+          .shadow({ radius: 20, color: AppColors.SHADOW, offsetX: 0, offsetY: 8 })
           .alignItems(HorizontalAlign.Start)
 
           Column({ space: 6 }) {
@@ -2482,7 +3602,7 @@ struct Index {
               .fontSize(16)
               .fontWeight(FontWeight.Bold)
               .fontColor(AppColors.TEXT)
-            Text('本应用每次只发送当前一句输入和固定的短提示，不会把整段聊天历史都发上去；输出上限 420 tokens，相同输入会命中内存缓存，不做自动重试或循环调用。')
+            Text('意图识别只发送当前一句与固定短提示；主动提用药问题时才附带药单和当前草稿摘要，不发送整段聊天历史。相同输入会缓存，不做自动重试或循环调用。')
               .fontSize(13)
               .fontColor(AppColors.MUTED)
               .lineHeight(20)
@@ -2495,11 +3615,32 @@ struct Index {
           .alignItems(HorizontalAlign.Start)
 
           Column({ space: 7 }) {
+            Text('到点提醒如何工作')
+              .fontSize(16)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(AppColors.TEXT)
+            Text('系统代理提醒可用时，到点会响铃约 20 秒，并提供“10 分钟后再提醒”，最多延后 3 次；请在服药后打开应用打卡或点“知道了”。')
+              .fontSize(13)
+              .fontColor(AppColors.MUTED)
+              .lineHeight(20)
+            Text('若系统暂不允许后台代理提醒，会自动降级为系统通知或应用内提醒。暂停某一种药会立即取消它已排程的提醒。')
+              .fontSize(12)
+              .fontColor(AppColors.MUTED)
+              .lineHeight(19)
+          }
+          .width('100%')
+          .padding(16)
+          .backgroundColor('#99FFFFFF')
+          .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
+          .borderRadius(AppGlass.CARD_RADIUS)
+          .alignItems(HorizontalAlign.Start)
+
+          Column({ space: 7 }) {
             Text('数据与提醒')
               .fontSize(16)
               .fontWeight(FontWeight.Bold)
               .fontColor(AppColors.TEXT)
-            Text('药单和问题只保存在本机。清除演示数据时，会同时取消已经排程的系统提醒。')
+            Text('药单、余量、标签和问题只保存在本机。暂停提醒会取消该药的排程并从今日时间轴隐藏；恢复演示数据时会先取消旧排程，再按当前通知权限重新安排提醒。')
               .fontSize(13)
               .fontColor(AppColors.MUTED)
               .lineHeight(20)
@@ -2508,14 +3649,17 @@ struct Index {
                 .width('100%')
                 .height(44)
                 .fontSize(14)
+                .fontWeight(FontWeight.Medium)
                 .fontColor(AppColors.DANGER)
-                .backgroundColor(AppColors.DANGER_BG)
-                .borderRadius(14)
+                .backgroundBlurStyle(AppGlass.BLUR)
+                .borderRadius(AppGlass.CONTROL_RADIUS)
+                .backgroundColor(AppGlass.TINT_DANGER)
+                .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
                 .onClick(() => {
                   this.showClearConfirm = true;
                 })
             } else {
-              Text('确定要恢复演示数据吗？已排程的提醒也会一起取消。')
+              Text('确定要恢复演示数据吗？旧的已排程提醒会先取消，再按当前权限重新安排。')
                 .fontSize(13)
                 .fontColor(AppColors.DANGER)
                 .lineHeight(20)
@@ -2524,9 +3668,12 @@ struct Index {
                   .layoutWeight(1)
                   .height(44)
                   .fontSize(14)
-                  .fontColor(AppColors.ON_PRIMARY)
-                  .backgroundColor(AppColors.DANGER)
-                  .borderRadius(14)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(AppColors.DANGER)
+                .backgroundBlurStyle(AppGlass.BLUR)
+                .borderRadius(AppGlass.CONTROL_RADIUS)
+                  .backgroundColor(AppGlass.TINT_DANGER)
+                  .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
                   .onClick(() => {
                     this.clearDemoData();
                   })
@@ -2535,8 +3682,10 @@ struct Index {
                   .height(44)
                   .fontSize(14)
                   .fontColor(AppColors.MUTED)
-                  .backgroundColor(AppColors.SURFACE_2)
-                  .borderRadius(14)
+                .backgroundBlurStyle(AppGlass.BLUR)
+                .borderRadius(AppGlass.CONTROL_RADIUS)
+                  .backgroundColor(AppGlass.TINT)
+                  .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
                   .onClick(() => {
                     this.showClearConfirm = false;
                   })
@@ -2545,10 +3694,11 @@ struct Index {
             }
           }
           .width('100%')
-          .padding(14)
-          .backgroundColor(AppColors.SURFACE)
-          .border({ width: 1, color: AppColors.BORDER })
-          .borderRadius(20)
+          .padding(16)
+          .backgroundBlurStyle(AppGlass.BLUR)
+          .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
+          .borderRadius(AppGlass.CARD_RADIUS)
+          .shadow({ radius: 20, color: AppColors.SHADOW, offsetX: 0, offsetY: 8 })
           .alignItems(HorizontalAlign.Start)
 
           Column({ space: 7 }) {
@@ -2582,7 +3732,7 @@ struct Index {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(AppColors.BG)
+    .backgroundColor(Color.Transparent)
   }
 
   @Builder
@@ -2600,7 +3750,7 @@ struct Index {
             .backgroundColor(AppColors.PRIMARY)
             .borderRadius(11)
           Column({ space: 2 }) {
-            Text('别吃错')
+            Text('药渐康')
               .fontSize(12)
               .fontWeight(FontWeight.Medium)
               .fontColor(AppColors.TEXT)
@@ -2626,20 +3776,24 @@ struct Index {
             .layoutWeight(1)
             .height(48)
             .fontSize(15)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(AppColors.ON_PRIMARY)
-            .backgroundColor(AppColors.PRIMARY)
-            .borderRadius(14)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(AppColors.PRIMARY_DARK)
+            .backgroundBlurStyle(AppGlass.BLUR)
+            .borderRadius(AppGlass.CONTROL_RADIUS)
+            .backgroundColor(AppGlass.TINT_PRIMARY)
+            .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
             .onClick(() => {
               this.markReminderTaken();
             })
-          Button('稍后提醒')
+          Button('10 分钟后')
             .layoutWeight(1)
             .height(48)
             .fontSize(14)
             .fontColor(AppColors.TEXT)
-            .backgroundColor(AppColors.SURFACE_2)
-            .borderRadius(14)
+            .backgroundBlurStyle(AppGlass.BLUR)
+            .borderRadius(AppGlass.CONTROL_RADIUS)
+            .backgroundColor(AppGlass.TINT)
+            .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
             .onClick(() => {
               this.dismissInAppReminder();
             })
@@ -2649,9 +3803,11 @@ struct Index {
       }
       .width('88%')
       .padding(18)
-      .backgroundColor(AppColors.SURFACE)
-      .borderRadius(24)
-      .shadow({ radius: 24, color: '#33000000', offsetX: 0, offsetY: 12 })
+      .backgroundColor(Color.Transparent)
+      .backgroundBlurStyle(AppGlass.BLUR)
+      .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
+      .borderRadius(AppGlass.CARD_RADIUS)
+      .shadow({ radius: 28, color: '#40000000', offsetX: 0, offsetY: 14 })
       .alignItems(HorizontalAlign.Start)
     }
     .width('100%')
@@ -2688,8 +3844,10 @@ struct Index {
             .height(46)
             .fontSize(14)
             .fontColor(AppColors.TEXT)
-            .backgroundColor(AppColors.SURFACE_2)
-            .borderRadius(14)
+            .backgroundBlurStyle(AppGlass.BLUR)
+            .borderRadius(AppGlass.CONTROL_RADIUS)
+            .backgroundColor(AppGlass.TINT)
+            .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
             .onClick(() => {
               this.closeDeleteConfirm();
             })
@@ -2697,10 +3855,12 @@ struct Index {
             .layoutWeight(1)
             .height(46)
             .fontSize(14)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(AppColors.ON_PRIMARY)
-            .backgroundColor(AppColors.DANGER)
-            .borderRadius(14)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(AppColors.DANGER)
+            .backgroundBlurStyle(AppGlass.BLUR)
+            .borderRadius(AppGlass.CONTROL_RADIUS)
+            .backgroundColor(AppGlass.TINT_DANGER)
+            .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
             .onClick(() => {
               this.confirmDelete();
             })
@@ -2710,9 +3870,11 @@ struct Index {
       }
       .width('86%')
       .padding(18)
-      .backgroundColor(AppColors.SURFACE)
-      .borderRadius(24)
-      .shadow({ radius: 24, color: '#33000000', offsetX: 0, offsetY: 12 })
+      .backgroundColor(Color.Transparent)
+      .backgroundBlurStyle(AppGlass.BLUR)
+      .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
+      .borderRadius(AppGlass.CARD_RADIUS)
+      .shadow({ radius: 28, color: '#40000000', offsetX: 0, offsetY: 14 })
       .alignItems(HorizontalAlign.Start)
     }
     .width('100%')
@@ -2722,6 +3884,7 @@ struct Index {
 
   build() {
     Stack({ alignContent: Alignment.Center }) {
+      this.AmbientBackdrop()
       if (!this.showAdd && !this.showSettings && !this.showEdit) {
         this.MainLayout()
       }
@@ -2743,6 +3906,6 @@ struct Index {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(AppColors.BG)
+    .linearGradient({ angle: 165, colors: [[AppColors.BG_TOP, 0], [AppColors.BG, 0.48], [AppColors.BG_BOTTOM, 1]] })
   }
 }

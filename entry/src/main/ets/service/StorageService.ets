@@ -27,6 +27,9 @@ interface RawMedication {
   usualFrequency?: string;
   timingNote?: string;
   aiReference?: boolean;
+  stock?: number;
+  paused?: boolean;
+  tags?: string[];
   slots?: RawDoseSlot[];
   // 兼容旧版单时间点数据
   time?: string;
@@ -39,10 +42,11 @@ interface RawStoredState {
   meds?: RawMedication[];
   questions?: string[];
   apiKey?: string;
+  lastDayKey?: string;
 }
 
 export class StorageService {
-  static async load(context: common.UIAbilityContext): Promise<StoredState> {
+  static async load(context: common.Context): Promise<StoredState> {
     try {
       const store: preferences.Preferences = await preferences.getPreferences(context, PREF_STORE);
       const rawValue: preferences.ValueType = await store.get(PREF_STATE, '');
@@ -90,17 +94,30 @@ export class StorageService {
         med.usualFrequency = raw.usualFrequency === undefined ? '' : raw.usualFrequency;
         med.timingNote = raw.timingNote === undefined ? '' : raw.timingNote;
         med.aiReference = raw.aiReference === true;
+        med.stock = raw.stock === undefined ? -1 : raw.stock;
+        med.paused = raw.paused === true;
+        const tags: string[] = [];
+        if (raw.tags !== undefined) {
+          for (let k = 0; k < raw.tags.length; k++) {
+            const tag: string = raw.tags[k].trim();
+            if (tag.length > 0 && !tags.includes(tag)) {
+              tags.push(tag);
+            }
+          }
+        }
+        med.tags = tags;
         meds.push(med);
       }
       const questions: string[] = parsed.questions === undefined ? [] : parsed.questions;
       const apiKey: string = parsed.apiKey === undefined ? '' : parsed.apiKey;
-      return new StoredState(meds, questions, apiKey);
+      const lastDayKey: string = parsed.lastDayKey === undefined ? '' : parsed.lastDayKey;
+      return new StoredState(meds, questions, apiKey, lastDayKey);
     } catch (error) {
       return new StoredState([], [], '');
     }
   }
 
-  static async save(context: common.UIAbilityContext, state: StoredState): Promise<void> {
+  static async save(context: common.Context, state: StoredState): Promise<void> {
     try {
       const store: preferences.Preferences = await preferences.getPreferences(context, PREF_STORE);
       await store.put(PREF_STATE, JSON.stringify(state));
@@ -110,7 +127,7 @@ export class StorageService {
     }
   }
 
-  static async clear(context: common.UIAbilityContext): Promise<void> {
+  static async clear(context: common.Context): Promise<void> {
     try {
       const store: preferences.Preferences = await preferences.getPreferences(context, PREF_STORE);
       await store.put(PREF_STATE, '');

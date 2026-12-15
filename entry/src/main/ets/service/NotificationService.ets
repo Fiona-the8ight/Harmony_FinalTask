@@ -5,7 +5,14 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { DoseSlot, Medication } from '../model/Medication';
 
 export class NotificationService {
-  private static dailyNotificationSeed: number = 63000;
+  private static notificationIdFor(med: Medication, slot: DoseSlot): number {
+    const seed: string = med.id + '|' + slot.period + '|' + slot.time;
+    let hash: number = 17;
+    for (let i = 0; i < seed.length; i++) {
+      hash = (hash * 33 + seed.charCodeAt(i)) % 900000;
+    }
+    return 100000 + hash;
+  }
 
   static async ensurePermission(context: common.UIAbilityContext): Promise<boolean> {
     try {
@@ -26,12 +33,13 @@ export class NotificationService {
     const request: notificationManager.NotificationRequest = {
       id: notificationId,
       notificationSlotType: notificationManager.SlotType.SOCIAL_COMMUNICATION,
+      tapDismissed: false,
       content: {
         notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
         normal: {
           title: '该吃' + slot.period + '的药了',
           text: med.name + ' · ' + med.dose + ' · ' + med.timing,
-          additionalText: '打开「别吃错」完成打卡'
+          additionalText: '打开「药渐康」完成打卡'
         }
       }
     };
@@ -66,10 +74,13 @@ export class NotificationService {
       triggerTimeInSeconds: seconds,
       title: '该吃' + slot.period + '的药了',
       content: med.name + ' · ' + med.dose + ' · ' + med.timing,
-      expiredContent: '打开「别吃错」完成打卡',
+      expiredContent: '打开「药渐康」完成打卡',
       notificationId: 62001,
+      slotType: notificationManager.SlotType.SOCIAL_COMMUNICATION,
       actionButton: buttons,
-      snoozeTimes: 1,
+      ringDuration: 20,
+      snoozeContent: '10 分钟后再提醒',
+      snoozeTimes: 3,
       timeInterval: 600
     };
     return await reminderAgentManager.publishReminder(request);
@@ -91,10 +102,7 @@ export class NotificationService {
         type: reminderAgentManager.ActionButtonType.ACTION_BUTTON_TYPE_SNOOZE
       }
     ];
-    NotificationService.dailyNotificationSeed++;
-    if (NotificationService.dailyNotificationSeed > 63999) {
-      NotificationService.dailyNotificationSeed = 63001;
-    }
+    const notificationId: number = NotificationService.notificationIdFor(med, slot);
     const request: reminderAgentManager.ReminderRequestAlarm = {
       reminderType: reminderAgentManager.ReminderType.REMINDER_TYPE_ALARM,
       hour: hour,
@@ -102,10 +110,13 @@ export class NotificationService {
       daysOfWeek: [1, 2, 3, 4, 5, 6, 7],
       title: '该吃' + slot.period + '的药了',
       content: med.name + ' · ' + med.dose + ' · ' + med.timing,
-      expiredContent: '打开「别吃错」完成打卡',
-      notificationId: NotificationService.dailyNotificationSeed,
+      expiredContent: '打开「药渐康」完成打卡',
+      notificationId: notificationId,
+      slotType: notificationManager.SlotType.SOCIAL_COMMUNICATION,
       actionButton: buttons,
-      snoozeTimes: 1,
+      ringDuration: 20,
+      snoozeContent: '10 分钟后再提醒',
+      snoozeTimes: 3,
       timeInterval: 600
     };
     return await reminderAgentManager.publishReminder(request);

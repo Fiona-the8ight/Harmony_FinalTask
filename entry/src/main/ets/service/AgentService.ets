@@ -20,6 +20,8 @@ export class AgentService {
           const localIntent: IntentResult = LocalParser.parse(text);
           if (localIntent.intent !== 'unknown') {
             intent = localIntent;
+          } else {
+            intent = AgentService.recoverStandaloneMedicine(intent, text);
           }
         }
         mode = 'online';
@@ -31,6 +33,122 @@ export class AgentService {
       intent = LocalParser.parse(text);
     }
     return await AgentService.runIntent(intent, text, meds, mode, apiKey);
+  }
+
+  private static recoverStandaloneMedicine(intent: IntentResult, text: string): IntentResult {
+    let candidate: string = AgentService.standaloneMedicineName(intent.drugName);
+    if (candidate.length === 0) {
+      candidate = AgentService.standaloneMedicineName(text);
+    }
+    if (candidate.length === 0) {
+      return intent;
+    }
+    const compact: string = text.trim().replace(/\s+/g, '');
+    const dose: string = LocalParser.extractDose(compact);
+    const frequency: string = LocalParser.extractFrequency(compact);
+    const timeOfDay: string = LocalParser.extractTimeOfDay(compact);
+    const meal: string = LocalParser.extractMealTiming(compact);
+    return new IntentResult('add_medication', candidate, [candidate], dose, frequency,
+      timeOfDay, meal);
+  }
+
+  private static standaloneMedicineName(text: string): string {
+    const compact: string = text.trim().replace(/\s+/g, '');
+    if (compact.length < 2 || compact.length > 16) {
+      return '';
+    }
+    if (!/^[A-Za-z0-9一-龥·（）()]+$/.test(compact)) {
+      return '';
+    }
+    if (/(怎么|什么|如何|能否|可以|能不能|一起|同吃|同服|吃错|漏服|忘了|你好|您好|谢谢|不知道|没有|哪种|哪个|头疼|发烧|咳嗽|吃药|未知|不确定|无法识别)/.test(compact)) {
+      return '';
+    }
+    return compact;
+  }
+
+  static async askQuestion(question: string, meds: Medication[], draft: DraftMedication | null,
+                           apiKey: string): Promise<AgentReply> {
+    const input: string = question.trim();
+    const guidedDraft: DraftMedication | null = draft === null ?
+      AgentService.draftFromQuestion(input) : null;
+    const answerDraft: DraftMedication | null = guidedDraft === null ? draft : guidedDraft;
+    let mode: string = 'offline';
+    let answer: string = '';
+    if (apiKey.trim().length > 0) {
+      try {
+        answer = await DeepSeekService.answerMedicationQuestion(input, meds, answerDraft, apiKey);
+        mode = 'online';
+      } catch (error) {
+        answer = AgentService.localQuestionAnswer(input, meds, answerDraft) +
+          '\n\n在线问答暂时不可用，以上是本地能确认的有限信息。';
+        mode = 'fallback';
+      }
+    } else {
+      answer = AgentService.localQuestionAnswer(input, meds, answerDraft);
+    }
+    if (guidedDraft === null) {
+      return AgentService.textReply(answer, mode);
+    }
+    for (let i = 0; i < meds.length; i++) {
+      if (meds[i].id === guidedDraft.guideKey || meds[i].name === guidedDraft.name) {
+        return AgentService.textReply(answer + '\n\n这个药已经在您的药单里：' +
+          AgentService.scheduleSummary(meds[i]) + '，每次 ' + meds[i].dose + '，' + meds[i].timing + '。', mode);
+      }
+    }
+    if (AgentService.hasMismatch(guidedDraft)) {
+      const mismatch: AgentReply = AgentService.mismatchReply(guidedDraft, meds, mode);
+      return new AgentReply('mismatch', answer + '\n\n' + mismatch.message, mode, '', mismatch.draft,
+        mismatch.guideName, mismatch.guideDose, mismatch.guideFrequency, mismatch.guideNote, mismatch.riskDetail);
+    }
+    const next: AgentReply = AgentService.advance(guidedDraft, meds, mode);
+    if (next.type === 'askField') {
+      return new AgentReply(next.type, answer + '\n\n如果要记进提醒，' + next.message, mode, next.field, next.draft,
+        next.guideName, next.guideDose, next.guideFrequency, next.guideNote, next.riskDetail);
+    }
+    return new AgentReply(next.type, answer + '\n\n' + next.message, mode, next.field, next.draft,
+      next.guideName, next.guideDose, next.guideFrequency, next.guideNote, next.riskDetail);
+  }
+
+  private static draftFromQuestion(text: string): DraftMedication | null {
+    const guide: MedicationGuide | null = DrugGuideRepository.findByText(text);
+    if (guide === null) {
+      return null;
+    }
+    const compact: string = text.trim().replace(/\s+/g, '');
+    const statedDose: string = AgentService.normalizeOrRaw(LocalParser.extractDose(compact), true);
+    const statedFrequency: string = AgentService.normalizeOrRaw(LocalParser.extractFrequency(compact), false);
+    const statedPeriods: string[] = LocalParser.parsePeriods(compact);
+    const statedMeal: string = AgentService.normalizeMeal(LocalParser.extractMealTiming(compact));
+    const draft: DraftMedication = new DraftMedication(
+      guide.key, guide.name, guide.shortName, statedDose, statedFrequency, statedPeriods, statedMeal,
+      false, '说明书核对');
+    draft.allowedDoses = guide.allowedDoses.slice();
+    draft.allowedFrequencies = guide.allowedFrequencies.slice();
+    draft.usualDose = guide.usualDose;
+    draft.usualFrequency = guide.usualFrequency;
+    draft.timingNote = guide.timingNote;
+    draft.aiReference = false;
+    return draft;
+  }
+
+  private static localQuestionAnswer(question: string, meds: Medication[], draft: DraftMedication | null): string {
+    if (draft !== null) {
+      if (draft.timingNote.length > 0) {
+        const sourceNote: string = draft.aiReference ? '这是 AI 参考信息，可能有误，请以药盒说明书为准。' :
+          '这是内置演示说明书的简短提示，具体以药盒说明书和医嘱为准。';
+        return '关于「' + draft.name + '」，目前记录的提示是：' + draft.timingNote + sourceNote;
+      }
+      return '关于「' + draft.name + '」，当前本地资料不足，建议查看药盒说明书或咨询医生、药师。';
+    }
+    for (let i = 0; i < meds.length; i++) {
+      const med: Medication = meds[i];
+      if (question.includes(med.name) || (med.shortName.length > 0 && question.includes(med.shortName))) {
+        return '您药单里记录的是「' + med.name + '」：每次 ' + med.dose + '，' + med.frequency + '，' + med.timing +
+          '。请按医生医嘱或药盒说明书服用，不要自行调整；具体疑问请咨询医生或药师。';
+      }
+    }
+    return '当前没有可用的在线问答。本地模式只能核对内置演示药和您的药单记录，暂时不能可靠回答这个自由问题。' +
+      '请先咨询医生或药师，并核对药盒说明书。';
   }
 
   static chooseGuide(draft: DraftMedication, meds: Medication[], mode: string): AgentReply {
@@ -267,16 +385,23 @@ export class AgentService {
     if (draft.usualDose.length === 0) {
       return AgentService.textReply('这个药暂时没有可靠的参考用法，请核对药盒说明书或咨询医生、药师。', mode);
     }
-    const refPrefix: string = draft.aiReference ? '这个药不在内置演示库，我先按 AI 参考信息帮你整理（请以药盒说明书为准）。' : '';
+    let refPrefix: string = '';
+    if (draft.aiReference && !draft.aiIntroShown) {
+      refPrefix = '我认出您说的是「' + draft.name + '」。它不在内置演示库，我先按 AI 参考信息帮您整理，请以药盒说明书为准。';
+      draft.aiIntroShown = true;
+    }
     if (draft.dose.length === 0) {
       return new AgentReply('askField',
-        refPrefix + '您一次吃多少？可以是半片、1 片、1 袋、1 粒、1 支，' +
-          '或者按量杯刻度写多少毫升。看药盒上怎么写的就怎么选，也可以直接打字。',
+        refPrefix + (draft.aiReference ?
+          '您一次吃多少？可以点下面这个药常见的写法，也可以照药盒上的剂量直接输入。' :
+          '您一次吃多少？可以是半片、1 片、1 袋、1 粒、1 支，或者按量杯刻度写多少毫升。看药盒上怎么写的就怎么选，也可以直接打字。'),
         mode, 'dose', draft, draft.name, draft.usualDose, draft.usualFrequency, draft.timingNote, '');
     }
     if (draft.frequency.length === 0) {
       return new AgentReply('askField',
-        refPrefix + '医生让您每天吃几次？一天 2 次、3 次都有可能，点下面最接近的，或直接输入“一日两次”。',
+        refPrefix + (draft.aiReference ?
+          '医生让您每天吃几次？先从下面的常见频次里选最接近的，或按处方输入。' :
+          '医生让您每天吃几次？一天 2 次、3 次都有可能，点下面最接近的，或直接输入“一日两次”。'),
         mode, 'frequency', draft, draft.name, draft.usualDose, draft.usualFrequency, draft.timingNote, '');
     }
     if (draft.periods.length === 0) {
@@ -284,12 +409,12 @@ export class AgentService {
       const prompt: string = count <= 1 ?
         '一般是早上、中午、下午、晚上还是睡前吃？' :
         '一天 ' + count.toString() + ' 次，您一般安排在什么时候？点下面最接近的一组，或直接输入。';
-      return new AgentReply('askField', prompt, mode, 'schedule', draft,
+      return new AgentReply('askField', refPrefix + prompt, mode, 'schedule', draft,
         draft.name, draft.usualDose, draft.usualFrequency, draft.timingNote, '');
     }
     if (draft.timing.length === 0) {
       return new AgentReply('askField',
-        '医生有没有交代饭前吃、饭后吃、随餐，还是没特别交代？',
+        refPrefix + '医生有没有交代饭前吃、饭后吃、随餐，还是没特别交代？',
         mode, 'meal', draft, draft.name, draft.usualDose, draft.usualFrequency, draft.timingNote, '');
     }
     return new AgentReply('confirm',

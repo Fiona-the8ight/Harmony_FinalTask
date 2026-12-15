@@ -122,10 +122,18 @@ export class LocalParser {
   }
 
   static extractMealTiming(text: string): string {
-    if (text.includes('饭前') || text.includes('餐前')) {
+    const asksChoice: boolean = text.includes('还是') || text.includes('吗') || text.includes('？') || text.includes('?');
+    const mentionsBefore: boolean = text.includes('饭前') || text.includes('餐前');
+    const mentionsAfter: boolean = text.includes('饭后') || text.includes('餐后') ||
+      text.includes('吃完面条') || text.includes('吃完饭') || text.includes('吃完东西') ||
+      text.includes('进食后') || text.includes('吃完饭以后');
+    if (asksChoice && mentionsBefore && mentionsAfter) {
+      return '';
+    }
+    if (mentionsBefore) {
       return '饭前';
     }
-    if (text.includes('饭后') || text.includes('餐后')) {
+    if (mentionsAfter) {
       return '饭后';
     }
     if (text.includes('随餐') || text.includes('和饭一起')) {

@@ -55,6 +55,9 @@ export class Medication {
   usualFrequency: string = '';
   timingNote: string = '';
   aiReference: boolean = false;
+  stock: number = -1;
+  paused: boolean = false;
+  tags: string[] = [];
 
   constructor(id: string, name: string, shortName: string, dose: string, frequency: string,
               timing: string, source: string, custom: boolean, slots: DoseSlot[]) {
@@ -81,6 +84,9 @@ export class Medication {
     next.usualFrequency = this.usualFrequency;
     next.timingNote = this.timingNote;
     next.aiReference = this.aiReference;
+    next.stock = this.stock;
+    next.paused = this.paused;
+    next.tags = this.tags.slice();
     return next;
   }
 
@@ -93,6 +99,27 @@ export class Medication {
     next.usualFrequency = this.usualFrequency;
     next.timingNote = this.timingNote;
     next.aiReference = this.aiReference;
+    next.stock = this.stock;
+    next.paused = this.paused;
+    next.tags = this.tags.slice();
+    return next;
+  }
+
+  cloneWithStock(stock: number): Medication {
+    const next: Medication = this.cloneWithSlots(this.slots.slice());
+    next.stock = stock;
+    return next;
+  }
+
+  cloneWithPaused(paused: boolean): Medication {
+    const next: Medication = this.cloneWithSlots(this.slots.slice());
+    next.paused = paused;
+    return next;
+  }
+
+  cloneWithTags(tags: string[]): Medication {
+    const next: Medication = this.cloneWithSlots(this.slots.slice());
+    next.tags = tags.slice();
     return next;
   }
 }
@@ -113,6 +140,7 @@ export class DraftMedication {
   usualFrequency: string = '';
   timingNote: string = '';
   aiReference: boolean = false;
+  aiIntroShown: boolean = false;
 
   constructor(guideKey: string, name: string, shortName: string, dose: string, frequency: string,
               periods: string[], timing: string, custom: boolean, source: string) {
@@ -136,6 +164,7 @@ export class DraftMedication {
     next.usualFrequency = this.usualFrequency;
     next.timingNote = this.timingNote;
     next.aiReference = this.aiReference;
+    next.aiIntroShown = this.aiIntroShown;
     return next;
   }
 
@@ -151,6 +180,9 @@ export class DraftMedication {
     med.usualFrequency = this.usualFrequency;
     med.timingNote = this.timingNote;
     med.aiReference = this.aiReference;
+    if (this.shortName.trim().length > 0) {
+      med.tags = [this.shortName.trim()];
+    }
     return med;
   }
 }
@@ -241,10 +273,12 @@ export class StoredState {
   meds: Medication[];
   questions: string[];
   apiKey: string;
+  lastDayKey: string;
 
-  constructor(meds: Medication[], questions: string[], apiKey: string) {
+  constructor(meds: Medication[], questions: string[], apiKey: string, lastDayKey: string = '') {
     this.meds = meds;
     this.questions = questions;
     this.apiKey = apiKey;
+    this.lastDayKey = lastDayKey;
   }
 }
