@@ -1573,6 +1573,7 @@ struct Index {
         .fontSize(12)
         .fontWeight(FontWeight.Medium)
         .fontColor(AppColors.MUTED)
+        .backgroundBlurStyle(AppGlass.BLUR)
         .height(40)
         .padding({ left: 14, right: 14 })
         .borderRadius(AppGlass.CONTROL_RADIUS)
@@ -1585,6 +1586,7 @@ struct Index {
         .fontSize(12)
         .fontWeight(FontWeight.Medium)
         .fontColor(AppColors.PRIMARY)
+        .backgroundBlurStyle(AppGlass.BLUR)
         .height(40)
         .padding({ left: 14, right: 14 })
         .borderRadius(AppGlass.CONTROL_RADIUS)
@@ -1662,7 +1664,8 @@ struct Index {
         }
         .width('100%')
         .padding(18)
-        .backgroundColor(AppGlass.CARD_CLEAR)
+        .backgroundColor(Color.Transparent)
+        .backgroundBlurStyle(AppGlass.BLUR)
         .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
         .borderRadius(AppGlass.CARD_RADIUS)
         .shadow({ radius: 24, color: AppColors.SHADOW, offsetX: 0, offsetY: 10 })
@@ -1704,10 +1707,10 @@ struct Index {
           }
           .width('100%')
           .padding({ top: 22, bottom: 22, left: 16, right: 16 })
-          .backgroundColor(AppGlass.CARD_CLEAR_SOFT)
+          .backgroundColor(Color.Transparent)
+          .backgroundBlurStyle(AppGlass.BLUR)
           .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
           .borderRadius(AppGlass.CARD_RADIUS)
-          .shadow({ radius: AppGlass.SHADOW_RADIUS, color: AppGlass.SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.SHADOW_Y })
         } else {
           Column({ space: 12 }) {
             ForEach(this.timelineEntries(), (entry: DoseEntry) => {
@@ -1724,6 +1727,7 @@ struct Index {
             .fontSize(17)
             .fontWeight(FontWeight.Bold)
             .fontColor(AppColors.PRIMARY_DARK)
+            .backgroundBlurStyle(AppGlass.BLUR)
             .borderRadius(AppGlass.CONTROL_RADIUS)
             .backgroundColor(AppGlass.TINT_PRIMARY)
             .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
@@ -1736,6 +1740,7 @@ struct Index {
             .fontSize(14)
             .fontWeight(FontWeight.Medium)
             .fontColor(AppColors.PRIMARY)
+            .backgroundBlurStyle(AppGlass.BLUR)
             .borderRadius(AppGlass.CONTROL_RADIUS)
             .backgroundColor(AppGlass.TINT)
             .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
@@ -1756,7 +1761,7 @@ struct Index {
                 .width(28)
                 .height(28)
                 .textAlign(TextAlign.Center)
-                .backgroundColor(AppGlass.CARD_CLEAR)
+                .backgroundColor('#B3FFFFFF')
                 .borderRadius(14)
               Text('要问医生或药师的事')
                 .fontSize(14)
@@ -1775,9 +1780,9 @@ struct Index {
           .width('100%')
           .padding(15)
           .alignItems(HorizontalAlign.Start)
-          .backgroundColor(AppGlass.WARN_WASH)
+          .backgroundColor('#99F9E9CE')
+          .border({ width: 1, color: '#B3FFFFFF' })
           .borderRadius(24)
-          .shadow({ radius: 18, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: 8 })
         }
 
         Text(AppText.DISCLAIMER)
@@ -1875,6 +1880,7 @@ struct Index {
             .fontSize(11)
             .fontWeight(FontWeight.Medium)
             .fontColor(AppColors.PRIMARY_DARK)
+            .backgroundBlurStyle(AppGlass.BLUR)
             .borderRadius(AppGlass.CONTROL_RADIUS)
             .padding({ left: 14, right: 14 })
             .backgroundColor(AppGlass.TINT)
@@ -1886,6 +1892,7 @@ struct Index {
             .height(36)
             .fontSize(11)
             .fontColor(AppColors.MUTED)
+            .backgroundBlurStyle(AppGlass.BLUR)
             .borderRadius(AppGlass.CONTROL_RADIUS)
             .padding({ left: 14, right: 14 })
             .backgroundColor(AppGlass.TINT)
@@ -1908,6 +1915,7 @@ struct Index {
           .fontSize(22)
           .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.PRIMARY)
+          .backgroundBlurStyle(AppGlass.BLUR)
           .backgroundColor(entry.slot.taken ? AppGlass.TINT_PRIMARY : AppGlass.TINT)
           .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
           .onClick(() => {
@@ -1923,7 +1931,11 @@ struct Index {
     }
     .width('100%')
     .padding({ left: 15, right: 13, top: 15, bottom: 13 })
-    .backgroundColor(entry.slot.taken ? AppGlass.SUCCESS_WASH : AppGlass.CARD_CLEAR)
+    .backgroundBlurStyle(entry.slot.taken ? AppGlass.BLUR : AppGlass.BLUR)
+    .border({
+      width: this.nextEntryKey() === entry.key() ? 1.5 : 1,
+      color: this.nextEntryKey() === entry.key() ? '#80B5503A' : AppGlass.EDGE_STRONG
+    })
     .borderRadius(25)
     .shadow({ radius: 20, color: entry.slot.taken ? '#105A382A' : AppColors.SHADOW, offsetX: 0, offsetY: 8 })
     .alignItems(VerticalAlign.Top)
@@ -1973,7 +1985,7 @@ struct Index {
               .fontSize(11)
               .fontWeight(FontWeight.Medium)
               .fontColor(AppColors.MUTED)
-              .backgroundColor(AppGlass.CARD_CLEAR)
+              .backgroundColor('#99FFFFFF')
               .padding({ left: 10, right: 10, top: 6, bottom: 6 })
               .borderRadius(14)
           }
@@ -1986,7 +1998,8 @@ struct Index {
           .fontSize(14)
           .fontColor(AppColors.TEXT)
           .placeholderColor(AppColors.MUTED)
-          .backgroundColor(AppGlass.FIELD_CLEAR)
+          .backgroundColor(Color.Transparent)
+          .backgroundBlurStyle(AppGlass.BLUR)
           .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
           .borderRadius(AppGlass.CONTROL_RADIUS)
           .padding({ left: 16, right: 16 })
@@ -2002,6 +2015,7 @@ struct Index {
                 .fontSize(13)
                 .fontWeight(this.medFilter === option ? FontWeight.Bold : FontWeight.Medium)
                 .fontColor(this.medFilter === option ? AppColors.PRIMARY_DARK : AppColors.MUTED)
+                .backgroundBlurStyle(AppGlass.BLUR)
                 .padding({ left: 18, right: 18 })
                 .borderRadius(23)
                 .backgroundColor(this.medFilter === option ? AppGlass.TINT_PRIMARY : AppGlass.TINT)
@@ -2040,10 +2054,10 @@ struct Index {
           }
           .width('100%')
           .padding({ top: 26, bottom: 26, left: 16, right: 16 })
-          .backgroundColor(AppGlass.CARD_CLEAR_SOFT)
+          .backgroundColor(Color.Transparent)
+          .backgroundBlurStyle(AppGlass.BLUR)
           .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
           .borderRadius(AppGlass.CARD_RADIUS)
-          .shadow({ radius: AppGlass.SHADOW_RADIUS, color: AppGlass.SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.SHADOW_Y })
         } else {
           Column({ space: 12 }) {
             ForEach(this.filteredMeds(), (med: Medication) => {
@@ -2086,7 +2100,7 @@ struct Index {
           .width(44)
           .height(44)
           .textAlign(TextAlign.Center)
-          .backgroundColor(med.paused ? AppGlass.CARD_CLEAR : AppColors.PRIMARY_SOFT)
+          .backgroundColor(med.paused ? '#99FFFFFF' : AppColors.PRIMARY_SOFT)
           .borderRadius(15)
         Column({ space: 4 }) {
           Text(med.name)
@@ -2106,7 +2120,7 @@ struct Index {
                   .fontSize(10)
                   .fontWeight(FontWeight.Medium)
                   .fontColor(AppColors.PRIMARY_DARK)
-                  .backgroundColor(AppColors.PRIMARY_SOFT)
+                  .backgroundColor('#99F4DED6')
                   .padding({ left: 8, right: 8, top: 3, bottom: 3 })
                   .borderRadius(10)
                   .margin({ right: 5, bottom: 4 })
@@ -2124,7 +2138,7 @@ struct Index {
               .fontSize(10)
               .fontWeight(FontWeight.Bold)
               .fontColor(AppColors.MUTED)
-              .backgroundColor(AppGlass.CARD_CLEAR)
+              .backgroundColor('#CCFFFFFF')
               .padding({ left: 8, right: 8, top: 4, bottom: 4 })
               .borderRadius(10)
           } else {
@@ -2148,7 +2162,7 @@ struct Index {
 
       Divider()
         .strokeWidth(1)
-        .color('#24FFFFFF')
+        .color('#66FFFFFF')
 
       Row({ space: 8 }) {
         Text('每日安排')
@@ -2203,6 +2217,7 @@ struct Index {
           .fontSize(13)
           .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.PRIMARY)
+          .backgroundBlurStyle(AppGlass.BLUR)
           .borderRadius(AppGlass.CONTROL_RADIUS)
           .backgroundColor(AppGlass.TINT_PRIMARY)
           .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
@@ -2215,6 +2230,7 @@ struct Index {
           .fontSize(13)
           .fontWeight(FontWeight.Bold)
           .fontColor(med.paused ? AppColors.SUCCESS : AppColors.WARN)
+          .backgroundBlurStyle(AppGlass.BLUR)
           .borderRadius(AppGlass.CONTROL_RADIUS)
           .backgroundColor(med.paused ? AppGlass.TINT_SUCCESS : AppGlass.TINT_WARN)
           .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
@@ -2227,6 +2243,7 @@ struct Index {
           .fontSize(13)
           .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.DANGER)
+          .backgroundBlurStyle(AppGlass.BLUR)
           .borderRadius(AppGlass.CONTROL_RADIUS)
           .backgroundColor(AppGlass.TINT_DANGER)
           .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
@@ -2238,7 +2255,7 @@ struct Index {
     }
     .width('100%')
     .padding(15)
-    .backgroundColor(AppGlass.CARD_CLEAR)
+    .backgroundBlurStyle(AppGlass.BLUR)
     .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
     .borderRadius(AppGlass.CARD_RADIUS)
     .shadow({ radius: AppGlass.SHADOW_RADIUS, color: AppGlass.SHADOW_COLOR,
@@ -2255,7 +2272,7 @@ struct Index {
     .width('100%')
     .height(62)
     .padding(5)
-    .backgroundColor(AppGlass.CARD_CLEAR)
+    .backgroundBlurStyle(AppGlass.BLUR)
     .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
     .borderRadius(AppGlass.CARD_RADIUS)
     .shadow({ radius: 26, color: '#305A382A', offsetX: 0, offsetY: 10 })
@@ -2277,6 +2294,7 @@ struct Index {
     .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Center)
     .backgroundColor(this.activeTab === tab ? AppGlass.TINT_PRIMARY : Color.Transparent)
+    .backgroundBlurStyle(this.activeTab === tab ? AppGlass.BLUR : BlurStyle.NONE)
     .borderRadius(AppGlass.CONTROL_RADIUS)
     .shadow(this.activeTab === tab ?
       { radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR,
@@ -2299,6 +2317,7 @@ struct Index {
           .fontSize(29)
           .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.TEXT)
+          .backgroundBlurStyle(AppGlass.BLUR)
           .backgroundColor(AppGlass.TINT)
           .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
           .onClick(() => {
@@ -2406,6 +2425,7 @@ struct Index {
         .layoutWeight(1)
         .padding(12)
         .backgroundColor(AppGlass.TINT)
+        .backgroundBlurStyle(AppGlass.BLUR)
         .borderRadius({ topLeft: 8, topRight: AppGlass.CONTROL_RADIUS,
           bottomLeft: AppGlass.CONTROL_RADIUS, bottomRight: AppGlass.CONTROL_RADIUS })
         .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR,
@@ -2423,6 +2443,7 @@ struct Index {
           .lineHeight(23)
           .padding(12)
           .backgroundColor(AppGlass.TINT_PRIMARY)
+          .backgroundBlurStyle(AppGlass.BLUR)
           .borderRadius({ topLeft: AppGlass.CONTROL_RADIUS, topRight: 8,
             bottomLeft: AppGlass.CONTROL_RADIUS, bottomRight: AppGlass.CONTROL_RADIUS })
           .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR,
@@ -2508,6 +2529,7 @@ struct Index {
       .fontSize(13)
       .fontWeight(FontWeight.Medium)
       .fontColor(AppColors.TEXT)
+      .backgroundBlurStyle(AppGlass.BLUR)
       .borderRadius(AppGlass.CONTROL_RADIUS)
       .padding({ left: 14, right: 14 })
       .margin({ right: 8, bottom: 8 })
@@ -2531,7 +2553,8 @@ struct Index {
         .fontSize(15)
         .fontColor(AppColors.TEXT)
         .placeholderColor(AppColors.MUTED)
-        .backgroundColor(AppGlass.FIELD_CLEAR)
+        .backgroundColor(Color.Transparent)
+        .backgroundBlurStyle(AppGlass.BLUR)
         .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
         .borderRadius(AppGlass.CONTROL_RADIUS)
         .padding({ left: 16, right: 16 })
@@ -2559,6 +2582,7 @@ struct Index {
         .fontSize(15)
         .fontWeight(FontWeight.Bold)
         .fontColor(AppColors.PRIMARY_DARK)
+        .backgroundBlurStyle(AppGlass.BLUR)
         .borderRadius(AppGlass.CONTROL_RADIUS)
         .opacity(this.composerEnabled() ? 1 : 0.55)
         .enabled(this.composerEnabled())
@@ -2613,6 +2637,7 @@ struct Index {
         .padding(9)
         .alignItems(HorizontalAlign.Start)
         .backgroundColor(AppColors.ACCENT_SOFT)
+        .border({ width: 1, color: AppColors.ACCENT })
         .borderRadius(12)
         Column({ space: 3 }) {
           Text('演示说明书')
@@ -2627,6 +2652,7 @@ struct Index {
         .padding(9)
         .alignItems(HorizontalAlign.Start)
         .backgroundColor(AppColors.SUCCESS_BG)
+        .border({ width: 1, color: AppColors.BORDER })
         .borderRadius(12)
       }
       .width('100%')
@@ -2643,6 +2669,7 @@ struct Index {
         .fontSize(14)
         .fontWeight(FontWeight.Bold)
         .fontColor(AppColors.PRIMARY_DARK)
+        .backgroundBlurStyle(AppGlass.BLUR)
         .borderRadius(AppGlass.CONTROL_RADIUS)
         .backgroundColor(AppGlass.TINT_PRIMARY)
         .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
@@ -2654,6 +2681,7 @@ struct Index {
         .height(44)
         .fontSize(14)
         .fontColor(AppColors.WARN)
+        .backgroundBlurStyle(AppGlass.BLUR)
         .borderRadius(AppGlass.CONTROL_RADIUS)
         .backgroundColor(AppGlass.TINT_WARN)
         .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
@@ -2668,10 +2696,9 @@ struct Index {
     }
     .width('100%')
     .padding(14)
-    .backgroundColor(AppGlass.WARN_WASH)
+    .backgroundBlurStyle(AppGlass.BLUR)
     .border({ width: AppGlass.BORDER_WIDTH, color: AppColors.WARN_EDGE })
     .borderRadius(AppGlass.CARD_RADIUS)
-    .shadow({ radius: AppGlass.SHADOW_RADIUS, color: AppGlass.SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.SHADOW_Y })
     .alignItems(HorizontalAlign.Start)
   }
 
@@ -2707,6 +2734,7 @@ struct Index {
         .fontSize(14)
         .fontWeight(FontWeight.Bold)
         .fontColor(AppColors.PRIMARY_DARK)
+        .backgroundBlurStyle(AppGlass.BLUR)
         .borderRadius(AppGlass.CONTROL_RADIUS)
         .backgroundColor(AppGlass.TINT_PRIMARY)
         .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
@@ -2718,6 +2746,7 @@ struct Index {
         .height(44)
         .fontSize(14)
         .fontColor(AppColors.DANGER)
+        .backgroundBlurStyle(AppGlass.BLUR)
         .borderRadius(AppGlass.CONTROL_RADIUS)
         .backgroundColor(AppGlass.TINT_DANGER)
         .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
@@ -2727,10 +2756,9 @@ struct Index {
     }
     .width('100%')
     .padding(14)
-    .backgroundColor(AppGlass.DANGER_WASH)
+    .backgroundBlurStyle(AppGlass.BLUR)
     .border({ width: AppGlass.BORDER_WIDTH, color: AppColors.DANGER_EDGE })
     .borderRadius(AppGlass.CARD_RADIUS)
-    .shadow({ radius: AppGlass.SHADOW_RADIUS, color: AppGlass.SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.SHADOW_Y })
     .alignItems(HorizontalAlign.Start)
   }
 
@@ -2776,10 +2804,9 @@ struct Index {
       }
       .width('100%')
       .padding({ left: 12, right: 12 })
-      .backgroundColor(AppGlass.WELL_CLEAR)
+      .backgroundBlurStyle(AppGlass.BLUR)
       .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
       .borderRadius(AppGlass.CONTROL_RADIUS)
-      .shadow({ radius: 14, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: 6 })
 
       if (this.draftAiReference()) {
         Text('该药不在内置演示库，以上内容由 AI 参考公开说明书常识整理，可能有误。请拿药盒核对剂量、频次和禁忌后再保存。')
@@ -2789,6 +2816,7 @@ struct Index {
           .width('100%')
           .padding(10)
           .backgroundColor(AppColors.ACCENT_SOFT)
+          .border({ width: 1, color: AppColors.ACCENT })
           .borderRadius(12)
       }
 
@@ -2798,6 +2826,7 @@ struct Index {
         .fontSize(15)
         .fontWeight(FontWeight.Bold)
         .fontColor(AppColors.PRIMARY_DARK)
+        .backgroundBlurStyle(AppGlass.BLUR)
         .borderRadius(AppGlass.CONTROL_RADIUS)
         .backgroundColor(AppGlass.TINT_PRIMARY)
         .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
@@ -2809,6 +2838,7 @@ struct Index {
         .height(42)
         .fontSize(14)
         .fontColor(AppColors.MUTED)
+        .backgroundBlurStyle(AppGlass.BLUR)
         .borderRadius(AppGlass.CONTROL_RADIUS)
         .backgroundColor(AppGlass.TINT)
         .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
@@ -2818,10 +2848,9 @@ struct Index {
     }
     .width('100%')
     .padding(14)
-    .backgroundColor(AppGlass.PRIMARY_WASH)
+    .backgroundBlurStyle(AppGlass.BLUR)
     .border({ width: AppGlass.BORDER_WIDTH, color: AppColors.PRIMARY_EDGE })
     .borderRadius(AppGlass.CARD_RADIUS)
-    .shadow({ radius: AppGlass.SHADOW_RADIUS, color: AppGlass.SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.SHADOW_Y })
     .alignItems(HorizontalAlign.Start)
   }
 
@@ -2879,10 +2908,9 @@ struct Index {
           .lineHeight(19)
           .width('100%')
           .padding(10)
-          .backgroundColor(AppGlass.DANGER_WASH)
+          .backgroundBlurStyle(AppGlass.BLUR)
           .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
           .borderRadius(AppGlass.CONTROL_RADIUS)
-          .shadow({ radius: 14, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: 6 })
       }
       Button('先不吃，问问医生')
         .width('100%')
@@ -2890,6 +2918,7 @@ struct Index {
         .fontSize(15)
         .fontWeight(FontWeight.Bold)
         .fontColor(AppColors.PRIMARY_DARK)
+        .backgroundBlurStyle(AppGlass.BLUR)
         .borderRadius(AppGlass.CONTROL_RADIUS)
         .backgroundColor(AppGlass.TINT_PRIMARY)
         .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
@@ -2901,6 +2930,7 @@ struct Index {
         .height(42)
         .fontSize(14)
         .fontColor(AppColors.DANGER)
+        .backgroundBlurStyle(AppGlass.BLUR)
         .borderRadius(AppGlass.CONTROL_RADIUS)
         .backgroundColor(AppGlass.TINT_DANGER)
         .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
@@ -2910,10 +2940,9 @@ struct Index {
     }
     .width('100%')
     .padding(14)
-    .backgroundColor(AppGlass.DANGER_WASH)
+    .backgroundBlurStyle(AppGlass.BLUR)
     .border({ width: AppGlass.BORDER_WIDTH, color: AppColors.DANGER_EDGE })
     .borderRadius(AppGlass.CARD_RADIUS)
-    .shadow({ radius: AppGlass.SHADOW_RADIUS, color: AppGlass.SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.SHADOW_Y })
     .alignItems(HorizontalAlign.Start)
   }
 
@@ -2942,6 +2971,7 @@ struct Index {
         .fontSize(14)
         .fontWeight(FontWeight.Bold)
         .fontColor(AppColors.PRIMARY_DARK)
+        .backgroundBlurStyle(AppGlass.BLUR)
         .borderRadius(AppGlass.CONTROL_RADIUS)
         .backgroundColor(AppGlass.TINT_PRIMARY)
         .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
@@ -2951,10 +2981,9 @@ struct Index {
     }
     .width('100%')
     .padding(14)
-    .backgroundColor(AppGlass.SUCCESS_WASH)
+    .backgroundBlurStyle(AppGlass.BLUR)
     .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
     .borderRadius(AppGlass.CARD_RADIUS)
-    .shadow({ radius: AppGlass.SHADOW_RADIUS, color: AppGlass.SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.SHADOW_Y })
     .alignItems(HorizontalAlign.Start)
   }
 
@@ -2966,6 +2995,7 @@ struct Index {
       .fontSize(15)
       .fontWeight(FontWeight.Bold)
       .fontColor(AppColors.PRIMARY_DARK)
+      .backgroundBlurStyle(AppGlass.BLUR)
       .borderRadius(AppGlass.CONTROL_RADIUS)
       .backgroundColor(AppGlass.TINT_PRIMARY)
       .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
@@ -2986,6 +3016,7 @@ struct Index {
           .fontSize(29)
           .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.TEXT)
+          .backgroundBlurStyle(AppGlass.BLUR)
           .backgroundColor(AppGlass.TINT)
           .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
           .onClick(() => {
@@ -3021,10 +3052,9 @@ struct Index {
           }
           .width('100%')
           .padding(14)
-          .backgroundColor(AppGlass.CARD_CLEAR)
+          .backgroundBlurStyle(AppGlass.BLUR)
           .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
           .borderRadius(AppGlass.CARD_RADIUS)
-          .shadow({ radius: AppGlass.SHADOW_RADIUS, color: AppGlass.SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.SHADOW_Y })
           .alignItems(HorizontalAlign.Start)
 
           Column({ space: 8 }) {
@@ -3062,10 +3092,9 @@ struct Index {
               }
               .width(112)
               .height(136)
-              .backgroundColor(AppGlass.CARD_CLEAR)
+              .backgroundBlurStyle(AppGlass.BLUR)
               .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
               .borderRadius(AppGlass.CONTROL_RADIUS)
-              .shadow({ radius: 14, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: 6 })
 
               Column({ space: 7 }) {
                 Text('单位（自己填）')
@@ -3079,7 +3108,8 @@ struct Index {
                   .fontWeight(FontWeight.Medium)
                   .fontColor(AppColors.TEXT)
                   .placeholderColor(AppColors.MUTED)
-                  .backgroundColor(AppGlass.FIELD_CLEAR)
+                  .backgroundColor(Color.Transparent)
+                  .backgroundBlurStyle(AppGlass.BLUR)
                   .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
                   .borderRadius(AppGlass.CONTROL_RADIUS)
                   .padding({ left: 16, right: 16 })
@@ -3115,10 +3145,9 @@ struct Index {
           }
           .width('100%')
           .padding(14)
-          .backgroundColor(AppGlass.CARD_CLEAR)
+          .backgroundBlurStyle(AppGlass.BLUR)
           .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
           .borderRadius(AppGlass.CARD_RADIUS)
-          .shadow({ radius: AppGlass.SHADOW_RADIUS, color: AppGlass.SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.SHADOW_Y })
           .alignItems(HorizontalAlign.Start)
 
           Column({ space: 8 }) {
@@ -3181,10 +3210,9 @@ struct Index {
           }
           .width('100%')
           .padding(14)
-          .backgroundColor(AppGlass.CARD_CLEAR)
+          .backgroundBlurStyle(AppGlass.BLUR)
           .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
           .borderRadius(AppGlass.CARD_RADIUS)
-          .shadow({ radius: AppGlass.SHADOW_RADIUS, color: AppGlass.SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.SHADOW_Y })
           .alignItems(HorizontalAlign.Start)
 
           Column({ space: 8 }) {
@@ -3200,6 +3228,7 @@ struct Index {
                   .fontSize(13)
                   .fontWeight(this.isEditPeriodsMatch(option) ? FontWeight.Bold : FontWeight.Medium)
                   .fontColor(this.isEditPeriodsMatch(option) ? AppColors.PRIMARY_DARK : AppColors.TEXT)
+                  .backgroundBlurStyle(AppGlass.BLUR)
                   .padding({ left: 14, right: 14 })
                   .margin({ right: 8, bottom: 8 })
                   .borderRadius(AppGlass.CONTROL_RADIUS)
@@ -3214,10 +3243,9 @@ struct Index {
           }
           .width('100%')
           .padding(14)
-          .backgroundColor(AppGlass.CARD_CLEAR)
+          .backgroundBlurStyle(AppGlass.BLUR)
           .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
           .borderRadius(AppGlass.CARD_RADIUS)
-          .shadow({ radius: AppGlass.SHADOW_RADIUS, color: AppGlass.SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.SHADOW_Y })
           .alignItems(HorizontalAlign.Start)
 
           Column({ space: 8 }) {
@@ -3232,6 +3260,7 @@ struct Index {
                   .fontSize(13)
                   .fontWeight(this.editTiming === timing ? FontWeight.Bold : FontWeight.Medium)
                   .fontColor(this.editTiming === timing ? AppColors.PRIMARY_DARK : AppColors.TEXT)
+                  .backgroundBlurStyle(AppGlass.BLUR)
                   .padding({ left: 14, right: 14 })
                   .margin({ right: 8, bottom: 8 })
                   .borderRadius(AppGlass.CONTROL_RADIUS)
@@ -3246,10 +3275,9 @@ struct Index {
           }
           .width('100%')
           .padding(14)
-          .backgroundColor(AppGlass.CARD_CLEAR)
+          .backgroundBlurStyle(AppGlass.BLUR)
           .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
           .borderRadius(AppGlass.CARD_RADIUS)
-          .shadow({ radius: AppGlass.SHADOW_RADIUS, color: AppGlass.SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.SHADOW_Y })
           .alignItems(HorizontalAlign.Start)
 
           Column({ space: 10 }) {
@@ -3286,7 +3314,8 @@ struct Index {
                 .fontWeight(FontWeight.Medium)
                 .fontColor(AppColors.TEXT)
                 .placeholderColor(AppColors.MUTED)
-                .backgroundColor(AppGlass.FIELD_CLEAR)
+                .backgroundColor(Color.Transparent)
+                .backgroundBlurStyle(AppGlass.BLUR)
                 .border({ width: AppGlass.BORDER_WIDTH,
                   color: this.editStockInput.trim().length > 0 && this.parseStockInput() === null ?
                     AppColors.DANGER_EDGE : AppGlass.EDGE_STRONG })
@@ -3316,6 +3345,7 @@ struct Index {
                   .fontSize(12)
                   .fontWeight(FontWeight.Medium)
                   .fontColor(this.editStockInput.trim().length === 0 ? AppColors.PRIMARY_DARK : AppColors.MUTED)
+                  .backgroundBlurStyle(AppGlass.BLUR)
                   .borderRadius(AppGlass.CONTROL_RADIUS)
                   .padding({ left: 14, right: 14 })
                   .backgroundColor(this.editStockInput.trim().length === 0 ? AppGlass.TINT_PRIMARY : AppGlass.TINT)
@@ -3328,6 +3358,7 @@ struct Index {
                   .fontSize(12)
                   .fontWeight(FontWeight.Medium)
                   .fontColor(this.editStockInput.trim() === '0' ? AppColors.DANGER : AppColors.MUTED)
+                  .backgroundBlurStyle(AppGlass.BLUR)
                   .borderRadius(AppGlass.CONTROL_RADIUS)
                   .padding({ left: 14, right: 14 })
                   .backgroundColor(this.editStockInput.trim() === '0' ? AppGlass.TINT_DANGER : AppGlass.TINT)
@@ -3341,7 +3372,7 @@ struct Index {
           }
           .width('100%')
           .padding(15)
-          .backgroundColor(AppGlass.CARD_CLEAR)
+          .backgroundBlurStyle(AppGlass.BLUR)
           .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
           .borderRadius(AppGlass.CARD_RADIUS)
           .shadow({ radius: 18, color: AppColors.SHADOW, offsetX: 0, offsetY: 7 })
@@ -3373,7 +3404,8 @@ struct Index {
               .fontSize(14)
               .fontColor(AppColors.TEXT)
               .placeholderColor(AppColors.MUTED)
-              .backgroundColor(AppGlass.FIELD_CLEAR)
+              .backgroundColor(Color.Transparent)
+              .backgroundBlurStyle(AppGlass.BLUR)
               .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
               .borderRadius(AppGlass.CONTROL_RADIUS)
               .padding({ left: 16, right: 16 })
@@ -3395,6 +3427,7 @@ struct Index {
                     .fontSize(12)
                     .fontWeight(FontWeight.Medium)
                     .fontColor(this.editTagSelected(tag) ? AppColors.PRIMARY_DARK : AppColors.MUTED)
+                    .backgroundBlurStyle(AppGlass.BLUR)
                     .padding({ left: 14, right: 14 })
                     .margin({ right: 8, bottom: 8 })
                     .borderRadius(AppGlass.CONTROL_RADIUS)
@@ -3410,7 +3443,7 @@ struct Index {
           }
           .width('100%')
           .padding(15)
-          .backgroundColor(AppGlass.CARD_CLEAR)
+          .backgroundBlurStyle(AppGlass.BLUR)
           .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
           .borderRadius(AppGlass.CARD_RADIUS)
           .shadow({ radius: 18, color: AppColors.SHADOW, offsetX: 0, offsetY: 7 })
@@ -3422,6 +3455,7 @@ struct Index {
             .fontSize(16)
             .fontWeight(FontWeight.Bold)
             .fontColor(AppColors.PRIMARY_DARK)
+            .backgroundBlurStyle(AppGlass.BLUR)
             .borderRadius(AppGlass.CONTROL_RADIUS)
             .backgroundColor(AppGlass.TINT_PRIMARY)
             .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
@@ -3434,6 +3468,7 @@ struct Index {
             .fontSize(14)
             .fontWeight(FontWeight.Medium)
             .fontColor(AppColors.DANGER)
+            .backgroundBlurStyle(AppGlass.BLUR)
             .borderRadius(AppGlass.CONTROL_RADIUS)
             .backgroundColor(AppGlass.TINT_DANGER)
             .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
@@ -3448,6 +3483,7 @@ struct Index {
             .height(44)
             .fontSize(14)
             .fontColor(AppColors.MUTED)
+            .backgroundBlurStyle(AppGlass.BLUR)
             .borderRadius(AppGlass.CONTROL_RADIUS)
             .backgroundColor(AppGlass.TINT)
             .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
@@ -3480,6 +3516,7 @@ struct Index {
           .fontSize(29)
           .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.TEXT)
+          .backgroundBlurStyle(AppGlass.BLUR)
           .backgroundColor(AppGlass.TINT)
           .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
           .onClick(() => {
@@ -3518,7 +3555,8 @@ struct Index {
               .fontSize(15)
               .fontColor(AppColors.TEXT)
               .placeholderColor(AppColors.MUTED)
-              .backgroundColor(AppGlass.FIELD_CLEAR)
+              .backgroundColor(Color.Transparent)
+              .backgroundBlurStyle(AppGlass.BLUR)
               .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
               .borderRadius(AppGlass.CONTROL_RADIUS)
               .padding({ left: 16, right: 16 })
@@ -3532,6 +3570,7 @@ struct Index {
                 .fontSize(14)
                 .fontWeight(FontWeight.Bold)
                 .fontColor(AppColors.PRIMARY_DARK)
+                .backgroundBlurStyle(AppGlass.BLUR)
                 .borderRadius(AppGlass.CONTROL_RADIUS)
                 .backgroundColor(AppGlass.TINT_PRIMARY)
                 .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
@@ -3543,6 +3582,7 @@ struct Index {
                 .height(44)
                 .fontSize(14)
                 .fontColor(AppColors.MUTED)
+                .backgroundBlurStyle(AppGlass.BLUR)
                 .borderRadius(AppGlass.CONTROL_RADIUS)
                 .backgroundColor(AppGlass.TINT)
                 .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
@@ -3557,7 +3597,7 @@ struct Index {
           }
           .width('100%')
           .padding(16)
-          .backgroundColor(AppGlass.CARD_CLEAR)
+          .backgroundBlurStyle(AppGlass.BLUR)
           .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
           .borderRadius(AppGlass.CARD_RADIUS)
           .shadow({ radius: 20, color: AppColors.SHADOW, offsetX: 0, offsetY: 8 })
@@ -3576,8 +3616,8 @@ struct Index {
           .width('100%')
           .padding(14)
           .backgroundColor(AppColors.ACCENT_SOFT)
+          .border({ width: 1, color: AppColors.ACCENT })
           .borderRadius(20)
-          .shadow({ radius: 18, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: 8 })
           .alignItems(HorizontalAlign.Start)
 
           Column({ space: 7 }) {
@@ -3596,7 +3636,8 @@ struct Index {
           }
           .width('100%')
           .padding(16)
-          .backgroundColor(AppGlass.CARD_CLEAR)
+          .backgroundColor('#99FFFFFF')
+          .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
           .borderRadius(AppGlass.CARD_RADIUS)
           .alignItems(HorizontalAlign.Start)
 
@@ -3616,6 +3657,7 @@ struct Index {
                 .fontSize(14)
                 .fontWeight(FontWeight.Medium)
                 .fontColor(AppColors.DANGER)
+                .backgroundBlurStyle(AppGlass.BLUR)
                 .borderRadius(AppGlass.CONTROL_RADIUS)
                 .backgroundColor(AppGlass.TINT_DANGER)
                 .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
@@ -3634,6 +3676,7 @@ struct Index {
                   .fontSize(14)
                 .fontWeight(FontWeight.Bold)
                 .fontColor(AppColors.DANGER)
+                .backgroundBlurStyle(AppGlass.BLUR)
                 .borderRadius(AppGlass.CONTROL_RADIUS)
                   .backgroundColor(AppGlass.TINT_DANGER)
                   .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
@@ -3645,6 +3688,7 @@ struct Index {
                   .height(44)
                   .fontSize(14)
                   .fontColor(AppColors.MUTED)
+                .backgroundBlurStyle(AppGlass.BLUR)
                 .borderRadius(AppGlass.CONTROL_RADIUS)
                   .backgroundColor(AppGlass.TINT)
                   .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
@@ -3657,7 +3701,7 @@ struct Index {
           }
           .width('100%')
           .padding(16)
-          .backgroundColor(AppGlass.CARD_CLEAR)
+          .backgroundBlurStyle(AppGlass.BLUR)
           .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
           .borderRadius(AppGlass.CARD_RADIUS)
           .shadow({ radius: 20, color: AppColors.SHADOW, offsetX: 0, offsetY: 8 })
@@ -3679,9 +3723,9 @@ struct Index {
           }
           .width('100%')
           .padding(14)
-          .backgroundColor(AppGlass.CARD_CLEAR_SOFT)
+          .backgroundColor(AppColors.INFO_BG)
+          .border({ width: 1, color: AppColors.BORDER })
           .borderRadius(20)
-          .shadow({ radius: 18, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: 8 })
           .alignItems(HorizontalAlign.Start)
         }
         .width('100%')
@@ -3715,10 +3759,10 @@ struct Index {
             Text('药渐康')
               .fontSize(12)
               .fontWeight(FontWeight.Medium)
-              .fontColor(AppGlass.ON_DARK)
+              .fontColor(AppColors.TEXT)
             Text('现在 · 到点提醒')
               .fontSize(11)
-              .fontColor(AppGlass.ON_DARK_MUTED)
+              .fontColor(AppColors.MUTED)
           }
           .alignItems(HorizontalAlign.Start)
           Blank()
@@ -3727,11 +3771,11 @@ struct Index {
         Text(this.reminderTitle)
           .fontSize(20)
           .fontWeight(FontWeight.Bold)
-          .fontColor(AppGlass.ON_DARK)
+          .fontColor(AppColors.TEXT)
           .width('100%')
         Text(this.reminderBody)
           .fontSize(15)
-          .fontColor(AppGlass.ON_DARK_MUTED)
+          .fontColor(AppColors.MUTED)
           .width('100%')
         Row({ space: 8 }) {
           Button('已服用')
@@ -3739,9 +3783,10 @@ struct Index {
             .height(48)
             .fontSize(15)
             .fontWeight(FontWeight.Bold)
-            .fontColor(AppGlass.ON_DARK_PRIMARY)
+            .fontColor(AppColors.PRIMARY_DARK)
+            .backgroundBlurStyle(AppGlass.BLUR)
             .borderRadius(AppGlass.CONTROL_RADIUS)
-            .backgroundColor(AppGlass.DIALOG_TINT_PRIMARY)
+            .backgroundColor(AppGlass.TINT_PRIMARY)
             .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
             .onClick(() => {
               this.markReminderTaken();
@@ -3750,9 +3795,10 @@ struct Index {
             .layoutWeight(1)
             .height(48)
             .fontSize(14)
-            .fontColor(AppGlass.ON_DARK)
+            .fontColor(AppColors.TEXT)
+            .backgroundBlurStyle(AppGlass.BLUR)
             .borderRadius(AppGlass.CONTROL_RADIUS)
-            .backgroundColor(AppGlass.DIALOG_TINT)
+            .backgroundColor(AppGlass.TINT)
             .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
             .onClick(() => {
               this.dismissInAppReminder();
@@ -3763,15 +3809,16 @@ struct Index {
       }
       .width('88%')
       .padding(18)
-      .backgroundColor(AppGlass.DIALOG_DARK)
+      .backgroundColor(Color.Transparent)
+      .backgroundBlurStyle(AppGlass.BLUR)
       .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
       .borderRadius(AppGlass.CARD_RADIUS)
-      .shadow({ radius: 32, color: '#66000000', offsetX: 0, offsetY: 16 })
+      .shadow({ radius: 28, color: '#40000000', offsetX: 0, offsetY: 14 })
       .alignItems(HorizontalAlign.Start)
     }
     .width('100%')
     .height('100%')
-    .backgroundColor('#CC000000')
+    .backgroundColor('#66000000')
   }
 
   @Builder
@@ -3781,19 +3828,19 @@ struct Index {
         Text('确认删除')
           .fontSize(19)
           .fontWeight(FontWeight.Bold)
-          .fontColor(AppGlass.ON_DARK)
+          .fontColor(AppColors.TEXT)
           .width('100%')
           .textAlign(TextAlign.Center)
         Text(this.deleteTitle)
           .fontSize(16)
           .fontWeight(FontWeight.Medium)
-          .fontColor(AppGlass.ON_DARK)
+          .fontColor(AppColors.TEXT)
           .textAlign(TextAlign.Center)
           .lineHeight(24)
           .width('100%')
         Text(this.deleteBody)
           .fontSize(13)
-          .fontColor(AppGlass.ON_DARK_MUTED)
+          .fontColor(AppColors.MUTED)
           .textAlign(TextAlign.Center)
           .lineHeight(20)
           .width('100%')
@@ -3802,9 +3849,10 @@ struct Index {
             .layoutWeight(1)
             .height(46)
             .fontSize(14)
-            .fontColor(AppGlass.ON_DARK)
+            .fontColor(AppColors.TEXT)
+            .backgroundBlurStyle(AppGlass.BLUR)
             .borderRadius(AppGlass.CONTROL_RADIUS)
-            .backgroundColor(AppGlass.DIALOG_TINT)
+            .backgroundColor(AppGlass.TINT)
             .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
             .onClick(() => {
               this.closeDeleteConfirm();
@@ -3814,9 +3862,10 @@ struct Index {
             .height(46)
             .fontSize(14)
             .fontWeight(FontWeight.Bold)
-            .fontColor(AppGlass.ON_DARK_DANGER)
+            .fontColor(AppColors.DANGER)
+            .backgroundBlurStyle(AppGlass.BLUR)
             .borderRadius(AppGlass.CONTROL_RADIUS)
-            .backgroundColor(AppGlass.DIALOG_TINT_DANGER)
+            .backgroundColor(AppGlass.TINT_DANGER)
             .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
             .onClick(() => {
               this.confirmDelete();
@@ -3827,15 +3876,16 @@ struct Index {
       }
       .width('86%')
       .padding(18)
-      .backgroundColor(AppGlass.DIALOG_DARK)
+      .backgroundColor(Color.Transparent)
+      .backgroundBlurStyle(AppGlass.BLUR)
       .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
       .borderRadius(AppGlass.CARD_RADIUS)
-      .shadow({ radius: 32, color: '#66000000', offsetX: 0, offsetY: 16 })
+      .shadow({ radius: 28, color: '#40000000', offsetX: 0, offsetY: 14 })
       .alignItems(HorizontalAlign.Start)
     }
     .width('100%')
     .height('100%')
-    .backgroundColor('#CC000000')
+    .backgroundColor('#66000000')
   }
 
   build() {
