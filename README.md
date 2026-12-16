@@ -47,6 +47,12 @@ cmd /d /c "scripts\build-debug.cmd assembleHap --mode module -p product=default 
 
 构建后原始产物位于 `entry/build/default/outputs/default/`。本机存在 DevEco 自动生成的 `.sign/sign-config.json5` 时，Hvigor 自动执行 `SignHap` 并生成 `entry-default-signed.hap`；没有本机签名材料时只能得到未签名调试包。也可以用 DevEco Studio 打开工程根目录，点击 Run 启动到模拟器（`BieCuoCuoPhone`，HarmonyOS 7.0.0(26.0.1)，Mate 90 Pro）。
 
+### 模拟器提示 `9568332 install sign info inconsistent`
+
+这不是源码编译失败，而是模拟器中旧安装包与新构建的签名不一致。本项目早期曾直接装入未签名调试包，后来改用 DevEco 自动调试签名；`hdc install -r` 或 IDE Run 不能用新签名覆盖旧无签名包。只执行 `bm uninstall -k` 也不够，因为保留用户数据时会一起保留旧签名信息，必须先完整卸载再安装 `dist/yaojiankang-1.0.0-debug-signed.hap`。
+
+2026-12-16 已在本机模拟器完成修复：先备份 Preferences，完整卸载旧包，安装签名包，再恢复并验证原药单数据；随后再次安装签名包成功并实际启动到前台。完整证据、数据恢复步骤与后续预防方法见 [docs/10-模拟器安装签名冲突排查.md](docs/10-模拟器安装签名冲突排查.md)。若继续使用 Form 桌面卡片，请在完整卸载后重新从桌面添加一次卡片。
+
 ## 在线与离线
 
 - **不填 Key**：默认使用本地规则解析器，同样能完成全部演示路径，不产生网络请求与费用。
@@ -100,6 +106,7 @@ dist/yaojiankang-1.0.0-debug-signed.hap  最终可安装调试签名包
 | AI 使用范围标注 | [docs/07-AI使用说明.md](docs/07-AI使用说明.md) |
 | 真实 LLM 联调与费用 | [docs/08-联调与费用记录.md](docs/08-联调与费用记录.md) |
 | 期末验收与提交核对 | [docs/09-期末验收核对.md](docs/09-期末验收核对.md) |
+| 模拟器安装签名冲突排查 | [docs/10-模拟器安装签名冲突排查.md](docs/10-模拟器安装签名冲突排查.md) |
 
 ## 最终提交
 
