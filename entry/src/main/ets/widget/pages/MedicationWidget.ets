@@ -39,10 +39,9 @@ struct MedicationWidget {
         .height(38)
         .justifyContent(FlexAlign.Center)
         .alignItems(VerticalAlign.Center)
-        .backgroundBlurStyle(AppGlass.BLUR)
         .backgroundColor(AppGlass.TINT_PRIMARY)
         .borderRadius(19)
-        .shadow({ radius: 10, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: 4 })
+        .shadow({ radius: 12, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: 5 })
       }
       .width('100%')
     } else {
@@ -63,10 +62,9 @@ struct MedicationWidget {
         .height(38)
         .justifyContent(FlexAlign.Center)
         .alignItems(VerticalAlign.Center)
-        .backgroundBlurStyle(AppGlass.BLUR)
         .backgroundColor(AppGlass.TINT)
         .borderRadius(19)
-        .shadow({ radius: 10, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: 4 })
+        .shadow({ radius: 12, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: 5 })
       }
       .width('100%')
     }
