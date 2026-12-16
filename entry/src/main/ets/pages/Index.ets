@@ -560,6 +560,9 @@ struct Index {
   }
 
   private isDirectFieldAnswer(text: string): boolean {
+    if (this.askField === 'meal') {
+      return AgentService.parseMealAnswer(text).length > 0;
+    }
     return !this.isQuestionLike(text);
   }
 
@@ -700,6 +703,11 @@ struct Index {
       const normalizedFrequency: string = LocalParser.normalizeFrequency(answer);
       if (normalizedFrequency.length > 0) {
         answer = normalizedFrequency;
+      }
+    } else if (field === 'meal') {
+      const normalizedMeal: string = AgentService.parseMealAnswer(answer);
+      if (normalizedMeal.length > 0) {
+        answer = normalizedMeal;
       }
     }
     this.userInput = '';

@@ -151,6 +151,25 @@ export class AgentService {
       '请先咨询医生或药师，并核对药盒说明书。';
   }
 
+  // “饭后可以吃吗？”是自由提问；单独回答“饭后/饭后吃/餐后半小时”才是当前 meal 字段的答案。
+  static parseMealAnswer(value: string): string {
+    const trimmed: string = value.trim();
+    if (trimmed.length === 0) {
+      return '';
+    }
+    if (/[?？]|吗|怎么|如何|为什么|为何|能否|能不能|可不可以|可以|是否|还是/.test(trimmed)) {
+      return '';
+    }
+    if (trimmed.includes('饭前') && trimmed.includes('饭后')) {
+      return '';
+    }
+    const normalized: string = AgentService.normalizeMeal(trimmed.replace(/\s+/g, ''));
+    if (normalized === '饭前' || normalized === '饭后' || normalized === '随餐' || normalized === '未特别交代') {
+      return normalized;
+    }
+    return '';
+  }
+
   static chooseGuide(draft: DraftMedication, meds: Medication[], mode: string): AgentReply {
     if (draft.usualDose.length === 0) {
       return AgentService.textReply('这个药暂时没有可核对的参考用法，请拿药盒说明书或问医生、药师。', mode);
@@ -197,7 +216,12 @@ export class AgentService {
       }
       next.periods = periods;
     } else if (field === 'meal') {
-      next.timing = value;
+      const normalizedMeal: string = AgentService.parseMealAnswer(value);
+      if (normalizedMeal.length === 0) {
+        return AgentService.askAgain(draft, 'meal',
+          '没太看懂这个服药时机。请直接点下面的“饭前”“饭后”“随餐”或“没特别交代”。', mode);
+      }
+      next.timing = normalizedMeal;
     }
 
     if (!next.custom && (field === 'dose' || field === 'frequency') &&
@@ -515,8 +539,8 @@ export class AgentService {
     if (value.includes('随餐')) {
       return '随餐';
     }
-    if (value.includes('没特别') || value.includes('未特别') || value.includes('不记得') ||
-      value.includes('忘了') || value.includes('都行')) {
+    if (value.includes('没特别') || value.includes('没有特别') || value.includes('未特别') ||
+      value.includes('不记得') || value.includes('忘了') || value.includes('都行')) {
       return '未特别交代';
     }
     return value;
