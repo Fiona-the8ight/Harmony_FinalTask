@@ -100,7 +100,7 @@ DIAGRAM_ARCH = f"""<div class="diagram"><svg viewBox="0 0 1200 154" xmlns="http:
 <path d="M482 37 L546 15" class="ln" marker-end="url(#ah1)"/><path d="M482 49 H546" class="ln" marker-end="url(#ah1)"/><path d="M482 62 L546 84" class="ln" marker-end="url(#ah1)"/>
 <path d="M188 83 V112 H982" class="ln"/>
 <path d="M188 112 V123" class="ln" marker-end="url(#ah1)"/><path d="M400 112 V123" class="ln" marker-end="url(#ah1)"/><path d="M590 112 V123" class="ln" marker-end="url(#ah1)"/>
-<rect x="100" y="124" width="176" height="29" rx="6" class="bx"/><text x="188" y="136" text-anchor="middle" class="tx tt">StorageService</text><text x="188" y="148" text-anchor="middle" class="tx sm">Preferences 单一事实源</text>
+<rect x="100" y="124" width="176" height="29" rx="6" class="bx"/><text x="188" y="136" text-anchor="middle" class="tx tt">StorageService</text><text x="188" y="148" text-anchor="middle" class="tx sm">RDB 跨进程单一事实源</text>
 <rect x="294" y="124" width="156" height="29" rx="6" class="bx"/><text x="372" y="136" text-anchor="middle" class="tx tt">NotificationService</text><text x="372" y="148" text-anchor="middle" class="tx sm">授权 / 代理提醒 / 降级</text>
 <rect x="468" y="124" width="174" height="29" rx="6" class="bx"/><text x="555" y="136" text-anchor="middle" class="tx tt">FormService</text><text x="555" y="148" text-anchor="middle" class="tx sm">卡片注册 / 快照 / 更新</text>
 <rect x="700" y="124" width="498" height="29" rx="6" class="b2"/><text x="949" y="136" text-anchor="middle" class="tx tt">MedicationWidget ↔ EntryFormAbility</text><text x="949" y="148" text-anchor="middle" class="tx sm">FormLink 事件 · 桌面一键打卡 · 主应用/卡片双向同步</text>
@@ -117,7 +117,7 @@ DIAGRAM_AGENT = f"""<div class="diagram"><svg viewBox="0 0 1000 102" xmlns="http
 <rect x="632" y="32" width="78" height="38" rx="6" class="b3"/><text x="671" y="55" text-anchor="middle" class="tx tt">校验 / 路由</text>
 <rect x="746" y="0" width="252" height="27" rx="6" class="b2"/><text x="872" y="18" text-anchor="middle" class="tx"><tspan class="tt">缺字段</tspan> → 只追问一项 → 再校验</text>
 <rect x="746" y="35" width="252" height="27" rx="6" class="b3"/><text x="872" y="53" text-anchor="middle" class="tx"><tspan class="tt">不一致 / 风险</tspan> → 对比卡或风险卡（不落库）</text>
-<rect x="746" y="70" width="252" height="32" rx="6" class="bx"/><text x="872" y="82" text-anchor="middle" class="tx"><tspan class="tt">通过</tspan> → 确认卡（库外药须核对药盒）</text><text x="872" y="96" text-anchor="middle" class="tx sm">用户确认 → 写药单 / Preferences / 提醒 / 卡片</text>
+<rect x="746" y="70" width="252" height="32" rx="6" class="bx"/><text x="872" y="82" text-anchor="middle" class="tx"><tspan class="tt">通过</tspan> → 确认卡（库外药须核对药盒）</text><text x="872" y="96" text-anchor="middle" class="tx sm">用户确认 → 写药单 / RDB / 提醒 / 卡片</text>
 <path d="M74 51 H94" class="ln" marker-end="url(#ah2)"/><path d="M186 43 L213 21" class="ln" marker-end="url(#ah2)"/><path d="M186 59 L213 80" class="ln" marker-end="url(#ah2)"/>
 <path d="M385 19 L412 42" class="ln" marker-end="url(#ah2)"/><path d="M385 81 L412 61" class="ln" marker-end="url(#ah2)"/><path d="M604 51 H630" class="ln" marker-end="url(#ah2)"/>
 <path d="M710 43 L744 17" class="ln" marker-end="url(#ah2)"/><path d="M710 51 H744" class="ln" marker-end="url(#ah2)"/><path d="M710 59 L744 84" class="ln" marker-end="url(#ah2)"/>

@@ -786,6 +786,7 @@ struct Index {
       return;
     }
     const nextSlots: DoseSlot[] = [];
+    let reminderChanged: boolean = false;
     for (let i = 0; i < med.slots.length; i++) {
       const slot: DoseSlot = med.slots[i];
       let reminderId: number = slot.reminderId;
@@ -794,12 +795,16 @@ struct Index {
           const scheduled: number = await NotificationService.scheduleDailyReminder(med, slot);
           if (scheduled > 0) {
             reminderId = scheduled;
+            reminderChanged = true;
           }
         } catch (error) {
           // 用户尚未开启通知时静默失败；点击“试铃”时会再次申请并给出应用内兜底。
         }
       }
       nextSlots.push(new DoseSlot(slot.time, slot.period, slot.taken, reminderId));
+    }
+    if (!reminderChanged) {
+      return;
     }
     this.meds = this.meds.map((item: Medication): Medication =>
       item.id === med.id ? item.cloneWithSlots(nextSlots) : item);
@@ -2003,16 +2008,16 @@ struct Index {
           })
 
         Scroll() {
-          Row({ space: 8 }) {
+          Row({ space: 10 }) {
             ForEach(this.filterOptions(), (option: string) => {
               Button(option)
-                .height(40)
-                .fontSize(12)
+                .height(46)
+                .fontSize(13)
                 .fontWeight(this.medFilter === option ? FontWeight.Bold : FontWeight.Medium)
                 .fontColor(this.medFilter === option ? AppColors.PRIMARY_DARK : AppColors.MUTED)
                 .backgroundBlurStyle(AppGlass.BLUR)
-                .padding({ left: 14, right: 14 })
-                .borderRadius(AppGlass.CONTROL_RADIUS)
+                .padding({ left: 18, right: 18 })
+                .borderRadius(23)
                 .backgroundColor(this.medFilter === option ? AppGlass.TINT_PRIMARY : AppGlass.TINT)
                 .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
                 .onClick(() => {
@@ -2020,7 +2025,8 @@ struct Index {
                 })
             }, (option: string) => option)
           }
-          .padding({ right: 12 })
+          // 横向 Scroll 会裁剪边界；给玻璃阴影和胶囊下半圆留出完整绘制空间。
+          .padding({ left: 4, right: 16, top: 4, bottom: 26 })
         }
         .width('100%')
         .scrollable(ScrollDirection.Horizontal)

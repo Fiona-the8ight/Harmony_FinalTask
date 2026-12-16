@@ -1,4 +1,4 @@
-import { AppColors } from '../../common/Theme';
+import { AppColors, AppGlass } from '../../common/Theme';
 
 const storage: LocalStorage = new LocalStorage();
 
@@ -36,12 +36,13 @@ struct MedicationWidget {
             .fontColor(AppColors.PRIMARY_DARK)
         }
         .width('100%')
-        .height(36)
+        .height(38)
         .justifyContent(FlexAlign.Center)
         .alignItems(VerticalAlign.Center)
-        .backgroundColor('#D9FFFFFF')
-        .borderRadius(18)
-        .shadow({ radius: 12, color: '#295A382A', offsetX: 0, offsetY: 5 })
+        .backgroundBlurStyle(AppGlass.BLUR)
+        .backgroundColor(AppGlass.TINT_PRIMARY)
+        .borderRadius(19)
+        .shadow({ radius: 10, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: 4 })
       }
       .width('100%')
     } else {
@@ -59,17 +60,20 @@ struct MedicationWidget {
             .fontColor(AppColors.PRIMARY_DARK)
         }
         .width('100%')
-        .height(36)
+        .height(38)
         .justifyContent(FlexAlign.Center)
-        .backgroundColor('#BFFFFFFF')
-        .borderRadius(18)
+        .alignItems(VerticalAlign.Center)
+        .backgroundBlurStyle(AppGlass.BLUR)
+        .backgroundColor(AppGlass.TINT)
+        .borderRadius(19)
+        .shadow({ radius: 10, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: 4 })
       }
       .width('100%')
     }
   }
 
   build() {
-    Column({ space: 4 }) {
+    Column() {
       Row() {
         Text('药渐康')
           .fontSize(13)
@@ -81,31 +85,32 @@ struct MedicationWidget {
           .fontWeight(FontWeight.Bold)
           .fontColor(this.nextStatus === '该服药了' ? AppColors.DANGER : AppColors.SUCCESS)
           .backgroundColor(this.nextStatus === '该服药了' ? '#33AD423A' : '#332D7357')
-          .padding({ left: 8, right: 8, top: 3, bottom: 3 })
+          .padding({ left: 8, right: 8, top: 2, bottom: 2 })
           .borderRadius(10)
       }
       .width('100%')
-      .height(22)
+      .height(18)
 
       Row({ space: 7 }) {
         Text(this.nextTime)
-          .fontSize(28)
+          .fontSize(27)
           .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.TEXT)
         Text(this.nextPeriod)
           .fontSize(11)
           .fontWeight(FontWeight.Medium)
           .fontColor(AppColors.MUTED)
-          .padding({ top: 8 })
+          .padding({ top: 6 })
       }
       .width('100%')
-      .height(34)
+      .height(29)
       .alignItems(VerticalAlign.Center)
 
       Text(this.nextMed)
         .fontSize(15)
         .fontWeight(FontWeight.Bold)
         .fontColor(AppColors.TEXT)
+        .lineHeight(19)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .width('100%')
@@ -113,16 +118,17 @@ struct MedicationWidget {
       Text(this.nextDose)
         .fontSize(11)
         .fontColor(AppColors.MUTED)
+        .lineHeight(14)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .width('100%')
 
-      Blank()
       this.WidgetAction()
     }
     .width('100%')
     .height('100%')
-    .padding({ left: 13, right: 13, top: 11, bottom: 11 })
+    .padding({ left: 13, right: 13, top: 8, bottom: 16 })
+    .justifyContent(FlexAlign.SpaceBetween)
     .linearGradient({ angle: 150, colors: [['#FFF9F2', 0], ['#F8E9E1', 0.55], ['#EAF3EE', 1]] })
     .borderRadius(22)
   }

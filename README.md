@@ -20,7 +20,7 @@
 - [x] DeepSeek 在线意图识别（`deepseek-flash`，JSON 输出）+ 本地规则离线兜底
 - [x] 问药/加药口语 Agent：支持“这个999感冒药可不可以吃完面条以后吃啊”这类完整口语；先直接回答进食时机与重复用药风险，再把“吃完面条以后”归一到“饭后”，只追问缺少的剂量/频次/时段，最终生成确认卡。任意阶段都可继续问副作用、注意事项，离线时只回答当前草稿/药单能确认的有限信息
 - [x] 系统提醒：优先使用代理提醒（响铃约 20 秒、可延后 10 分钟且最多 3 次）；授权或恢复演示数据后为缺少排程的用药自动补排，代理提醒不可用时降级为真实系统通知/应用内提醒
-- [x] 本地持久化（Preferences）与重启恢复：药单、余量、标签、暂停状态、当日打卡日期与提醒 ID 均可恢复，并兼容旧版单时间点数据
+- [x] 跨进程本地持久化与重启恢复：主状态存入关系型数据库 RDB，由 UIAbility 与 FormExtensionAbility 共享；药单、余量、标签、暂停状态、当日打卡日期与提醒 ID 均可恢复，旧版 Preferences 数据首次升级自动迁移
 - [x] 鸿蒙服务卡片（Form Kit）：2×2 桌面卡片展示“下一次该吃的药”，通过 `FormLink` 在 `FormExtensionAbility` 中一键打卡、扣减余量并推进下一条；主应用与卡片双向同步，应用升级后卡片保留
 - [x] 软键盘适配：问药输入框保持可编辑，聚焦/点击时通过 `IMEKit.showTextInput(RequestKeyboardReason.TOUCH)` 主动拉起软键盘，回车提交调用 `keepEditableState()`
 - [x] 自定义品牌图标、色板、上架资料、测试报告、答辩稿
@@ -56,7 +56,7 @@ cmd /d /c "scripts\build-debug.cmd assembleHap --mode module -p product=default 
 ## 在线与离线
 
 - **不填 Key**：默认使用本地规则解析器，同样能完成全部演示路径，不产生网络请求与费用。
-- **填 Key**：在「设置 → AI 服务」粘贴 DeepSeek Key，点保存。Key 只写入本机 Preferences，不会进入源码或 git。
+- **填 Key**：在「设置 → AI 服务」粘贴 DeepSeek Key，点保存。Key 只写入本机应用数据库，不会进入源码或 git。
 - 模型为 `deepseek-flash`，采用 JSON 模式；意图识别只发送当前一句输入、固定短提示与当前药名，自由问答额外发送药单摘要和当前草稿（药名、剂量、频次、时段、提示），不发送整段聊天历史和身份信息；`max_tokens: 420`，相同输入命中内存缓存，每次发送只调用一次、不自动重试。
 - 真实联调实测（2026-12-14，助手侧共 4 次）：阿托伐他汀 577 tokens、999 感冒灵 486 tokens、小柴胡颗粒（意图识别 688 + AI 参考整理 540）1228 tokens，合计 2291 tokens，按官方当前峰时价格约 1 分钱。2026-12-15 再测商品名“感康”：意图识别 615 tokens + AI 参考整理 540 tokens，共 1155 tokens；两次自由问答分别 513、475 tokens；口语时机咨询 745 tokens，均覆盖对应药名并保留当前追问。详见 [docs/08-联调与费用记录.md](docs/08-联调与费用记录.md)。
 - 网络失败、Key 失效或返回异常时，`AgentService` 自动回退本地规则，界面标记为「请求失败 · 本地兜底」；在线请求返回但未提取到药名时会显示“在线 AI · 已响应”并给出明确重试提示，避免把“请求成功”误写成“医疗结论已核对”。
@@ -81,7 +81,7 @@ entry/src/main/ets/
   service/AgentService.ets      Agent 编排：意图 → 本地工具 → 结构化结果
   service/NotificationService.ets 权限、系统通知、代理提醒与降级
   service/FormService.ets       卡片快照、一键打卡、主应用/卡片双向同步
-  service/StorageService.ets    Preferences 持久化与对象恢复
+  service/StorageService.ets    跨进程 RDB 持久化、旧 Preferences 迁移与对象恢复
   service/PinyinSearch.ets      药名拼音首字母转换与搜索匹配
   entryformability/EntryFormAbility.ets  FormExtensionAbility 生命周期与 FormLink 事件
   widget/pages/MedicationWidget.ets      2×2“下一次用药”桌面服务卡片
@@ -107,6 +107,7 @@ dist/yaojiankang-1.0.0-debug-signed.hap  最终可安装调试签名包
 | 真实 LLM 联调与费用 | [docs/08-联调与费用记录.md](docs/08-联调与费用记录.md) |
 | 期末验收与提交核对 | [docs/09-期末验收核对.md](docs/09-期末验收核对.md) |
 | 模拟器安装签名冲突排查 | [docs/10-模拟器安装签名冲突排查.md](docs/10-模拟器安装签名冲突排查.md) |
+| 卡片同步与界面修复（12-16） | [docs/11-卡片同步与界面修复.md](docs/11-卡片同步与界面修复.md) |
 
 ## 最终提交
 
