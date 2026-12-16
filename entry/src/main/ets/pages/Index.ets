@@ -1577,7 +1577,6 @@ struct Index {
         .padding({ left: 14, right: 14 })
         .borderRadius(AppGlass.CONTROL_RADIUS)
         .backgroundColor(AppGlass.TINT)
-        .linearGradient(AppGlass.dropNeutral())
         .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
         .onClick(() => {
           this.openSettings();
@@ -1590,7 +1589,6 @@ struct Index {
         .padding({ left: 14, right: 14 })
         .borderRadius(AppGlass.CONTROL_RADIUS)
         .backgroundColor(AppGlass.TINT_PRIMARY)
-        .linearGradient(AppGlass.dropPrimary())
         .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
         .onClick(() => {
           this.triggerDemoReminder();
@@ -1665,7 +1663,6 @@ struct Index {
         .width('100%')
         .padding(18)
         .backgroundColor(AppGlass.CARD_CLEAR)
-        .linearGradient(AppGlass.dropCard())
         .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
         .borderRadius(AppGlass.CARD_RADIUS)
         .shadow({ radius: 24, color: AppColors.SHADOW, offsetX: 0, offsetY: 10 })
@@ -1708,7 +1705,6 @@ struct Index {
           .width('100%')
           .padding({ top: 22, bottom: 22, left: 16, right: 16 })
           .backgroundColor(AppGlass.CARD_CLEAR_SOFT)
-          .linearGradient(AppGlass.dropCardSoft())
           .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
           .borderRadius(AppGlass.CARD_RADIUS)
           .shadow({ radius: AppGlass.SHADOW_RADIUS, color: AppGlass.SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.SHADOW_Y })
@@ -1730,7 +1726,6 @@ struct Index {
             .fontColor(AppColors.PRIMARY_DARK)
             .borderRadius(AppGlass.CONTROL_RADIUS)
             .backgroundColor(AppGlass.TINT_PRIMARY)
-            .linearGradient(AppGlass.dropPrimary())
             .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
             .onClick(() => {
               this.openAddPage();
@@ -1743,7 +1738,6 @@ struct Index {
             .fontColor(AppColors.PRIMARY)
             .borderRadius(AppGlass.CONTROL_RADIUS)
             .backgroundColor(AppGlass.TINT)
-            .linearGradient(AppGlass.dropNeutral())
             .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
             .onClick(() => {
               this.startComboQuestion();
@@ -1763,7 +1757,6 @@ struct Index {
                 .height(28)
                 .textAlign(TextAlign.Center)
                 .backgroundColor(AppGlass.CARD_CLEAR)
-                .linearGradient(AppGlass.dropCard())
                 .borderRadius(14)
               Text('要问医生或药师的事')
                 .fontSize(14)
@@ -1783,7 +1776,6 @@ struct Index {
           .padding(15)
           .alignItems(HorizontalAlign.Start)
           .backgroundColor(AppGlass.WARN_WASH)
-          .linearGradient(AppGlass.dropWarn())
           .borderRadius(24)
           .shadow({ radius: 18, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: 8 })
         }
@@ -1886,7 +1878,6 @@ struct Index {
             .borderRadius(AppGlass.CONTROL_RADIUS)
             .padding({ left: 14, right: 14 })
             .backgroundColor(AppGlass.TINT)
-            .linearGradient(AppGlass.dropNeutral())
             .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
             .onClick(() => {
               this.openEditMed(entry.med);
@@ -1898,7 +1889,6 @@ struct Index {
             .borderRadius(AppGlass.CONTROL_RADIUS)
             .padding({ left: 14, right: 14 })
             .backgroundColor(AppGlass.TINT)
-            .linearGradient(AppGlass.dropNeutral())
             .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
             .onClick(() => {
               this.askDeleteSlot(entry);
@@ -1919,7 +1909,6 @@ struct Index {
           .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.PRIMARY)
           .backgroundColor(entry.slot.taken ? AppGlass.TINT_PRIMARY : AppGlass.TINT)
-          .linearGradient(entry.slot.taken ? AppGlass.dropPrimary() : AppGlass.dropNeutral())
           .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
           .onClick(() => {
             this.toggleSlotTaken(entry.med.id, entry.slotIndex);
@@ -1935,7 +1924,6 @@ struct Index {
     .width('100%')
     .padding({ left: 15, right: 13, top: 15, bottom: 13 })
     .backgroundColor(entry.slot.taken ? AppGlass.SUCCESS_WASH : AppGlass.CARD_CLEAR)
-    .linearGradient(entry.slot.taken ? AppGlass.dropSuccess() : AppGlass.dropCard())
     .borderRadius(25)
     .shadow({ radius: 20, color: entry.slot.taken ? '#105A382A' : AppColors.SHADOW, offsetX: 0, offsetY: 8 })
     .alignItems(VerticalAlign.Top)
@@ -1986,7 +1974,6 @@ struct Index {
               .fontWeight(FontWeight.Medium)
               .fontColor(AppColors.MUTED)
               .backgroundColor(AppGlass.CARD_CLEAR)
-              .linearGradient(AppGlass.dropCard())
               .padding({ left: 10, right: 10, top: 6, bottom: 6 })
               .borderRadius(14)
           }
@@ -2000,7 +1987,6 @@ struct Index {
           .fontColor(AppColors.TEXT)
           .placeholderColor(AppColors.MUTED)
           .backgroundColor(AppGlass.FIELD_CLEAR)
-          .linearGradient(AppGlass.dropField())
           .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
           .borderRadius(AppGlass.CONTROL_RADIUS)
           .padding({ left: 16, right: 16 })
@@ -2019,7 +2005,6 @@ struct Index {
                 .padding({ left: 18, right: 18 })
                 .borderRadius(23)
                 .backgroundColor(this.medFilter === option ? AppGlass.TINT_PRIMARY : AppGlass.TINT)
-                .linearGradient(this.medFilter === option ? AppGlass.dropPrimary() : AppGlass.dropNeutral())
                 .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
                 .onClick(() => {
                   this.medFilter = option;
@@ -2056,7 +2041,6 @@ struct Index {
           .width('100%')
           .padding({ top: 26, bottom: 26, left: 16, right: 16 })
           .backgroundColor(AppGlass.CARD_CLEAR_SOFT)
-          .linearGradient(AppGlass.dropCardSoft())
           .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
           .borderRadius(AppGlass.CARD_RADIUS)
           .shadow({ radius: AppGlass.SHADOW_RADIUS, color: AppGlass.SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.SHADOW_Y })
@@ -2141,7 +2125,6 @@ struct Index {
               .fontWeight(FontWeight.Bold)
               .fontColor(AppColors.MUTED)
               .backgroundColor(AppGlass.CARD_CLEAR)
-              .linearGradient(AppGlass.dropCard())
               .padding({ left: 8, right: 8, top: 4, bottom: 4 })
               .borderRadius(10)
           } else {
@@ -2222,7 +2205,6 @@ struct Index {
           .fontColor(AppColors.PRIMARY)
           .borderRadius(AppGlass.CONTROL_RADIUS)
           .backgroundColor(AppGlass.TINT_PRIMARY)
-          .linearGradient(AppGlass.dropPrimary())
           .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
           .onClick(() => {
             this.openEditMed(med);
@@ -2235,7 +2217,6 @@ struct Index {
           .fontColor(med.paused ? AppColors.SUCCESS : AppColors.WARN)
           .borderRadius(AppGlass.CONTROL_RADIUS)
           .backgroundColor(med.paused ? AppGlass.TINT_SUCCESS : AppGlass.TINT_WARN)
-          .linearGradient(med.paused ? AppGlass.dropSuccess() : AppGlass.dropWarn())
           .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
           .onClick(() => {
             this.toggleMedPaused(med.id);
@@ -2248,7 +2229,6 @@ struct Index {
           .fontColor(AppColors.DANGER)
           .borderRadius(AppGlass.CONTROL_RADIUS)
           .backgroundColor(AppGlass.TINT_DANGER)
-          .linearGradient(AppGlass.dropDanger())
           .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
           .onClick(() => {
             this.askDeleteMed(med);
@@ -2259,7 +2239,6 @@ struct Index {
     .width('100%')
     .padding(15)
     .backgroundColor(AppGlass.CARD_CLEAR)
-    .linearGradient(AppGlass.dropCard())
     .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
     .borderRadius(AppGlass.CARD_RADIUS)
     .shadow({ radius: AppGlass.SHADOW_RADIUS, color: AppGlass.SHADOW_COLOR,
@@ -2277,7 +2256,6 @@ struct Index {
     .height(62)
     .padding(5)
     .backgroundColor(AppGlass.CARD_CLEAR)
-    .linearGradient(AppGlass.dropCard())
     .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
     .borderRadius(AppGlass.CARD_RADIUS)
     .shadow({ radius: 26, color: '#305A382A', offsetX: 0, offsetY: 10 })
@@ -2299,7 +2277,6 @@ struct Index {
     .justifyContent(FlexAlign.Center)
     .alignItems(HorizontalAlign.Center)
     .backgroundColor(this.activeTab === tab ? AppGlass.TINT_PRIMARY : Color.Transparent)
-    .linearGradient(this.activeTab === tab ? AppGlass.dropPrimary() : AppGlass.dropInactive())
     .borderRadius(AppGlass.CONTROL_RADIUS)
     .shadow(this.activeTab === tab ?
       { radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR,
@@ -2323,7 +2300,6 @@ struct Index {
           .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.TEXT)
           .backgroundColor(AppGlass.TINT)
-          .linearGradient(AppGlass.dropNeutral())
           .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
           .onClick(() => {
             this.closeAddPage();
@@ -2430,7 +2406,6 @@ struct Index {
         .layoutWeight(1)
         .padding(12)
         .backgroundColor(AppGlass.TINT)
-        .linearGradient(AppGlass.dropNeutral())
         .borderRadius({ topLeft: 8, topRight: AppGlass.CONTROL_RADIUS,
           bottomLeft: AppGlass.CONTROL_RADIUS, bottomRight: AppGlass.CONTROL_RADIUS })
         .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR,
@@ -2448,7 +2423,6 @@ struct Index {
           .lineHeight(23)
           .padding(12)
           .backgroundColor(AppGlass.TINT_PRIMARY)
-          .linearGradient(AppGlass.dropPrimary())
           .borderRadius({ topLeft: AppGlass.CONTROL_RADIUS, topRight: 8,
             bottomLeft: AppGlass.CONTROL_RADIUS, bottomRight: AppGlass.CONTROL_RADIUS })
           .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR,
@@ -2539,7 +2513,6 @@ struct Index {
       .margin({ right: 8, bottom: 8 })
       .enabled(!this.agentBusy)
       .backgroundColor(AppGlass.TINT)
-      .linearGradient(AppGlass.dropNeutral())
       .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
       .onClick(() => {
         this.submitConversationText(value);
@@ -2559,7 +2532,6 @@ struct Index {
         .fontColor(AppColors.TEXT)
         .placeholderColor(AppColors.MUTED)
         .backgroundColor(AppGlass.FIELD_CLEAR)
-        .linearGradient(AppGlass.dropField())
         .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
         .borderRadius(AppGlass.CONTROL_RADIUS)
         .padding({ left: 16, right: 16 })
@@ -2591,7 +2563,6 @@ struct Index {
         .opacity(this.composerEnabled() ? 1 : 0.55)
         .enabled(this.composerEnabled())
         .backgroundColor(AppGlass.TINT_PRIMARY)
-        .linearGradient(AppGlass.dropPrimary())
         .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
         .onClick(() => {
           this.sendUserInput();
@@ -2674,7 +2645,6 @@ struct Index {
         .fontColor(AppColors.PRIMARY_DARK)
         .borderRadius(AppGlass.CONTROL_RADIUS)
         .backgroundColor(AppGlass.TINT_PRIMARY)
-        .linearGradient(AppGlass.dropPrimary())
         .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
         .onClick(() => {
           this.useGuide();
@@ -2686,7 +2656,6 @@ struct Index {
         .fontColor(AppColors.WARN)
         .borderRadius(AppGlass.CONTROL_RADIUS)
         .backgroundColor(AppGlass.TINT_WARN)
-        .linearGradient(AppGlass.dropWarn())
         .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
         .onClick(() => {
           this.useDoctor();
@@ -2700,7 +2669,6 @@ struct Index {
     .width('100%')
     .padding(14)
     .backgroundColor(AppGlass.WARN_WASH)
-    .linearGradient(AppGlass.dropWarn())
     .border({ width: AppGlass.BORDER_WIDTH, color: AppColors.WARN_EDGE })
     .borderRadius(AppGlass.CARD_RADIUS)
     .shadow({ radius: AppGlass.SHADOW_RADIUS, color: AppGlass.SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.SHADOW_Y })
@@ -2741,7 +2709,6 @@ struct Index {
         .fontColor(AppColors.PRIMARY_DARK)
         .borderRadius(AppGlass.CONTROL_RADIUS)
         .backgroundColor(AppGlass.TINT_PRIMARY)
-        .linearGradient(AppGlass.dropPrimary())
         .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
         .onClick(() => {
           this.askDoctorInstead();
@@ -2753,7 +2720,6 @@ struct Index {
         .fontColor(AppColors.DANGER)
         .borderRadius(AppGlass.CONTROL_RADIUS)
         .backgroundColor(AppGlass.TINT_DANGER)
-        .linearGradient(AppGlass.dropDanger())
         .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
         .onClick(() => {
           this.confirmDoctorUse();
@@ -2762,7 +2728,6 @@ struct Index {
     .width('100%')
     .padding(14)
     .backgroundColor(AppGlass.DANGER_WASH)
-    .linearGradient(AppGlass.dropDanger())
     .border({ width: AppGlass.BORDER_WIDTH, color: AppColors.DANGER_EDGE })
     .borderRadius(AppGlass.CARD_RADIUS)
     .shadow({ radius: AppGlass.SHADOW_RADIUS, color: AppGlass.SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.SHADOW_Y })
@@ -2812,7 +2777,6 @@ struct Index {
       .width('100%')
       .padding({ left: 12, right: 12 })
       .backgroundColor(AppGlass.WELL_CLEAR)
-      .linearGradient(AppGlass.dropWell())
       .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
       .borderRadius(AppGlass.CONTROL_RADIUS)
       .shadow({ radius: 14, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: 6 })
@@ -2836,7 +2800,6 @@ struct Index {
         .fontColor(AppColors.PRIMARY_DARK)
         .borderRadius(AppGlass.CONTROL_RADIUS)
         .backgroundColor(AppGlass.TINT_PRIMARY)
-        .linearGradient(AppGlass.dropPrimary())
         .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
         .onClick(() => {
           this.confirmAdd();
@@ -2848,7 +2811,6 @@ struct Index {
         .fontColor(AppColors.MUTED)
         .borderRadius(AppGlass.CONTROL_RADIUS)
         .backgroundColor(AppGlass.TINT)
-        .linearGradient(AppGlass.dropNeutral())
         .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
         .onClick(() => {
           this.cancelAdd();
@@ -2857,7 +2819,6 @@ struct Index {
     .width('100%')
     .padding(14)
     .backgroundColor(AppGlass.PRIMARY_WASH)
-    .linearGradient(AppGlass.dropPrimary())
     .border({ width: AppGlass.BORDER_WIDTH, color: AppColors.PRIMARY_EDGE })
     .borderRadius(AppGlass.CARD_RADIUS)
     .shadow({ radius: AppGlass.SHADOW_RADIUS, color: AppGlass.SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.SHADOW_Y })
@@ -2919,7 +2880,6 @@ struct Index {
           .width('100%')
           .padding(10)
           .backgroundColor(AppGlass.DANGER_WASH)
-          .linearGradient(AppGlass.dropDanger())
           .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
           .borderRadius(AppGlass.CONTROL_RADIUS)
           .shadow({ radius: 14, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: 6 })
@@ -2932,7 +2892,6 @@ struct Index {
         .fontColor(AppColors.PRIMARY_DARK)
         .borderRadius(AppGlass.CONTROL_RADIUS)
         .backgroundColor(AppGlass.TINT_PRIMARY)
-        .linearGradient(AppGlass.dropPrimary())
         .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
         .onClick(() => {
           this.riskDecline();
@@ -2944,7 +2903,6 @@ struct Index {
         .fontColor(AppColors.DANGER)
         .borderRadius(AppGlass.CONTROL_RADIUS)
         .backgroundColor(AppGlass.TINT_DANGER)
-        .linearGradient(AppGlass.dropDanger())
         .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
         .onClick(() => {
           this.toggleWhy();
@@ -2953,7 +2911,6 @@ struct Index {
     .width('100%')
     .padding(14)
     .backgroundColor(AppGlass.DANGER_WASH)
-    .linearGradient(AppGlass.dropDanger())
     .border({ width: AppGlass.BORDER_WIDTH, color: AppColors.DANGER_EDGE })
     .borderRadius(AppGlass.CARD_RADIUS)
     .shadow({ radius: AppGlass.SHADOW_RADIUS, color: AppGlass.SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.SHADOW_Y })
@@ -2987,7 +2944,6 @@ struct Index {
         .fontColor(AppColors.PRIMARY_DARK)
         .borderRadius(AppGlass.CONTROL_RADIUS)
         .backgroundColor(AppGlass.TINT_PRIMARY)
-        .linearGradient(AppGlass.dropPrimary())
         .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
         .onClick(() => {
           this.ackAlready();
@@ -2996,7 +2952,6 @@ struct Index {
     .width('100%')
     .padding(14)
     .backgroundColor(AppGlass.SUCCESS_WASH)
-    .linearGradient(AppGlass.dropSuccess())
     .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
     .borderRadius(AppGlass.CARD_RADIUS)
     .shadow({ radius: AppGlass.SHADOW_RADIUS, color: AppGlass.SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.SHADOW_Y })
@@ -3013,7 +2968,6 @@ struct Index {
       .fontColor(AppColors.PRIMARY_DARK)
       .borderRadius(AppGlass.CONTROL_RADIUS)
       .backgroundColor(AppGlass.TINT_PRIMARY)
-      .linearGradient(AppGlass.dropPrimary())
       .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
       .onClick(() => {
         this.goHomeFromAdd();
@@ -3033,7 +2987,6 @@ struct Index {
           .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.TEXT)
           .backgroundColor(AppGlass.TINT)
-          .linearGradient(AppGlass.dropNeutral())
           .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
           .onClick(() => {
             this.closeEdit();
@@ -3069,7 +3022,6 @@ struct Index {
           .width('100%')
           .padding(14)
           .backgroundColor(AppGlass.CARD_CLEAR)
-          .linearGradient(AppGlass.dropCard())
           .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
           .borderRadius(AppGlass.CARD_RADIUS)
           .shadow({ radius: AppGlass.SHADOW_RADIUS, color: AppGlass.SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.SHADOW_Y })
@@ -3111,7 +3063,6 @@ struct Index {
               .width(112)
               .height(136)
               .backgroundColor(AppGlass.CARD_CLEAR)
-              .linearGradient(AppGlass.dropCard())
               .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
               .borderRadius(AppGlass.CONTROL_RADIUS)
               .shadow({ radius: 14, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: 6 })
@@ -3129,7 +3080,6 @@ struct Index {
                   .fontColor(AppColors.TEXT)
                   .placeholderColor(AppColors.MUTED)
                   .backgroundColor(AppGlass.FIELD_CLEAR)
-                  .linearGradient(AppGlass.dropField())
                   .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
                   .borderRadius(AppGlass.CONTROL_RADIUS)
                   .padding({ left: 16, right: 16 })
@@ -3166,7 +3116,6 @@ struct Index {
           .width('100%')
           .padding(14)
           .backgroundColor(AppGlass.CARD_CLEAR)
-          .linearGradient(AppGlass.dropCard())
           .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
           .borderRadius(AppGlass.CARD_RADIUS)
           .shadow({ radius: AppGlass.SHADOW_RADIUS, color: AppGlass.SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.SHADOW_Y })
@@ -3233,7 +3182,6 @@ struct Index {
           .width('100%')
           .padding(14)
           .backgroundColor(AppGlass.CARD_CLEAR)
-          .linearGradient(AppGlass.dropCard())
           .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
           .borderRadius(AppGlass.CARD_RADIUS)
           .shadow({ radius: AppGlass.SHADOW_RADIUS, color: AppGlass.SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.SHADOW_Y })
@@ -3256,7 +3204,6 @@ struct Index {
                   .margin({ right: 8, bottom: 8 })
                   .borderRadius(AppGlass.CONTROL_RADIUS)
                   .backgroundColor(this.isEditPeriodsMatch(option) ? AppGlass.TINT_PRIMARY : AppGlass.TINT)
-                  .linearGradient(this.isEditPeriodsMatch(option) ? AppGlass.dropPrimary() : AppGlass.dropNeutral())
                   .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
                   .onClick(() => {
                     this.selectEditPeriod(option);
@@ -3268,7 +3215,6 @@ struct Index {
           .width('100%')
           .padding(14)
           .backgroundColor(AppGlass.CARD_CLEAR)
-          .linearGradient(AppGlass.dropCard())
           .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
           .borderRadius(AppGlass.CARD_RADIUS)
           .shadow({ radius: AppGlass.SHADOW_RADIUS, color: AppGlass.SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.SHADOW_Y })
@@ -3290,7 +3236,6 @@ struct Index {
                   .margin({ right: 8, bottom: 8 })
                   .borderRadius(AppGlass.CONTROL_RADIUS)
                   .backgroundColor(this.editTiming === timing ? AppGlass.TINT_PRIMARY : AppGlass.TINT)
-                  .linearGradient(this.editTiming === timing ? AppGlass.dropPrimary() : AppGlass.dropNeutral())
                   .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
                   .onClick(() => {
                     this.editTiming = timing;
@@ -3302,7 +3247,6 @@ struct Index {
           .width('100%')
           .padding(14)
           .backgroundColor(AppGlass.CARD_CLEAR)
-          .linearGradient(AppGlass.dropCard())
           .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
           .borderRadius(AppGlass.CARD_RADIUS)
           .shadow({ radius: AppGlass.SHADOW_RADIUS, color: AppGlass.SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.SHADOW_Y })
@@ -3343,7 +3287,6 @@ struct Index {
                 .fontColor(AppColors.TEXT)
                 .placeholderColor(AppColors.MUTED)
                 .backgroundColor(AppGlass.FIELD_CLEAR)
-                .linearGradient(AppGlass.dropField())
                 .border({ width: AppGlass.BORDER_WIDTH,
                   color: this.editStockInput.trim().length > 0 && this.parseStockInput() === null ?
                     AppColors.DANGER_EDGE : AppGlass.EDGE_STRONG })
@@ -3376,7 +3319,6 @@ struct Index {
                   .borderRadius(AppGlass.CONTROL_RADIUS)
                   .padding({ left: 14, right: 14 })
                   .backgroundColor(this.editStockInput.trim().length === 0 ? AppGlass.TINT_PRIMARY : AppGlass.TINT)
-                  .linearGradient(this.editStockInput.trim().length === 0 ? AppGlass.dropPrimary() : AppGlass.dropNeutral())
                   .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
                   .onClick(() => {
                     this.editStockInput = '';
@@ -3389,7 +3331,6 @@ struct Index {
                   .borderRadius(AppGlass.CONTROL_RADIUS)
                   .padding({ left: 14, right: 14 })
                   .backgroundColor(this.editStockInput.trim() === '0' ? AppGlass.TINT_DANGER : AppGlass.TINT)
-                  .linearGradient(this.editStockInput.trim() === '0' ? AppGlass.dropDanger() : AppGlass.dropNeutral())
                   .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
                   .onClick(() => {
                     this.editStockInput = '0';
@@ -3401,7 +3342,6 @@ struct Index {
           .width('100%')
           .padding(15)
           .backgroundColor(AppGlass.CARD_CLEAR)
-          .linearGradient(AppGlass.dropCard())
           .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
           .borderRadius(AppGlass.CARD_RADIUS)
           .shadow({ radius: 18, color: AppColors.SHADOW, offsetX: 0, offsetY: 7 })
@@ -3434,7 +3374,6 @@ struct Index {
               .fontColor(AppColors.TEXT)
               .placeholderColor(AppColors.MUTED)
               .backgroundColor(AppGlass.FIELD_CLEAR)
-              .linearGradient(AppGlass.dropField())
               .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
               .borderRadius(AppGlass.CONTROL_RADIUS)
               .padding({ left: 16, right: 16 })
@@ -3460,7 +3399,6 @@ struct Index {
                     .margin({ right: 8, bottom: 8 })
                     .borderRadius(AppGlass.CONTROL_RADIUS)
                     .backgroundColor(this.editTagSelected(tag) ? AppGlass.TINT_PRIMARY : AppGlass.TINT)
-                    .linearGradient(this.editTagSelected(tag) ? AppGlass.dropPrimary() : AppGlass.dropNeutral())
                     .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
                     .onClick(() => {
                       this.toggleEditTag(tag);
@@ -3473,7 +3411,6 @@ struct Index {
           .width('100%')
           .padding(15)
           .backgroundColor(AppGlass.CARD_CLEAR)
-          .linearGradient(AppGlass.dropCard())
           .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
           .borderRadius(AppGlass.CARD_RADIUS)
           .shadow({ radius: 18, color: AppColors.SHADOW, offsetX: 0, offsetY: 7 })
@@ -3487,7 +3424,6 @@ struct Index {
             .fontColor(AppColors.PRIMARY_DARK)
             .borderRadius(AppGlass.CONTROL_RADIUS)
             .backgroundColor(AppGlass.TINT_PRIMARY)
-            .linearGradient(AppGlass.dropPrimary())
             .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
             .onClick(() => {
               this.saveEdit();
@@ -3500,7 +3436,6 @@ struct Index {
             .fontColor(AppColors.DANGER)
             .borderRadius(AppGlass.CONTROL_RADIUS)
             .backgroundColor(AppGlass.TINT_DANGER)
-            .linearGradient(AppGlass.dropDanger())
             .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
             .onClick(() => {
               const med: Medication | null = this.editMed();
@@ -3515,7 +3450,6 @@ struct Index {
             .fontColor(AppColors.MUTED)
             .borderRadius(AppGlass.CONTROL_RADIUS)
             .backgroundColor(AppGlass.TINT)
-            .linearGradient(AppGlass.dropNeutral())
             .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
             .onClick(() => {
               this.closeEdit();
@@ -3547,7 +3481,6 @@ struct Index {
           .fontWeight(FontWeight.Bold)
           .fontColor(AppColors.TEXT)
           .backgroundColor(AppGlass.TINT)
-          .linearGradient(AppGlass.dropNeutral())
           .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
           .onClick(() => {
             this.showSettings = false;
@@ -3586,7 +3519,6 @@ struct Index {
               .fontColor(AppColors.TEXT)
               .placeholderColor(AppColors.MUTED)
               .backgroundColor(AppGlass.FIELD_CLEAR)
-              .linearGradient(AppGlass.dropField())
               .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
               .borderRadius(AppGlass.CONTROL_RADIUS)
               .padding({ left: 16, right: 16 })
@@ -3602,7 +3534,6 @@ struct Index {
                 .fontColor(AppColors.PRIMARY_DARK)
                 .borderRadius(AppGlass.CONTROL_RADIUS)
                 .backgroundColor(AppGlass.TINT_PRIMARY)
-                .linearGradient(AppGlass.dropPrimary())
                 .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
                 .onClick(() => {
                   this.saveApiKey();
@@ -3614,7 +3545,6 @@ struct Index {
                 .fontColor(AppColors.MUTED)
                 .borderRadius(AppGlass.CONTROL_RADIUS)
                 .backgroundColor(AppGlass.TINT)
-                .linearGradient(AppGlass.dropNeutral())
                 .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
                 .onClick(() => {
                   this.clearApiKey();
@@ -3628,7 +3558,6 @@ struct Index {
           .width('100%')
           .padding(16)
           .backgroundColor(AppGlass.CARD_CLEAR)
-          .linearGradient(AppGlass.dropCard())
           .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
           .borderRadius(AppGlass.CARD_RADIUS)
           .shadow({ radius: 20, color: AppColors.SHADOW, offsetX: 0, offsetY: 8 })
@@ -3668,7 +3597,6 @@ struct Index {
           .width('100%')
           .padding(16)
           .backgroundColor(AppGlass.CARD_CLEAR)
-          .linearGradient(AppGlass.dropCard())
           .borderRadius(AppGlass.CARD_RADIUS)
           .alignItems(HorizontalAlign.Start)
 
@@ -3690,7 +3618,6 @@ struct Index {
                 .fontColor(AppColors.DANGER)
                 .borderRadius(AppGlass.CONTROL_RADIUS)
                 .backgroundColor(AppGlass.TINT_DANGER)
-                .linearGradient(AppGlass.dropDanger())
                 .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
                 .onClick(() => {
                   this.showClearConfirm = true;
@@ -3709,7 +3636,6 @@ struct Index {
                 .fontColor(AppColors.DANGER)
                 .borderRadius(AppGlass.CONTROL_RADIUS)
                   .backgroundColor(AppGlass.TINT_DANGER)
-                  .linearGradient(AppGlass.dropDanger())
                   .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
                   .onClick(() => {
                     this.clearDemoData();
@@ -3721,7 +3647,6 @@ struct Index {
                   .fontColor(AppColors.MUTED)
                 .borderRadius(AppGlass.CONTROL_RADIUS)
                   .backgroundColor(AppGlass.TINT)
-                  .linearGradient(AppGlass.dropNeutral())
                   .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
                   .onClick(() => {
                     this.showClearConfirm = false;
@@ -3733,7 +3658,6 @@ struct Index {
           .width('100%')
           .padding(16)
           .backgroundColor(AppGlass.CARD_CLEAR)
-          .linearGradient(AppGlass.dropCard())
           .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
           .borderRadius(AppGlass.CARD_RADIUS)
           .shadow({ radius: 20, color: AppColors.SHADOW, offsetX: 0, offsetY: 8 })
@@ -3756,7 +3680,6 @@ struct Index {
           .width('100%')
           .padding(14)
           .backgroundColor(AppGlass.CARD_CLEAR_SOFT)
-          .linearGradient(AppGlass.dropCardSoft())
           .borderRadius(20)
           .shadow({ radius: 18, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: 8 })
           .alignItems(HorizontalAlign.Start)
@@ -3819,7 +3742,6 @@ struct Index {
             .fontColor(AppGlass.ON_DARK_PRIMARY)
             .borderRadius(AppGlass.CONTROL_RADIUS)
             .backgroundColor(AppGlass.DIALOG_TINT_PRIMARY)
-            .linearGradient(AppGlass.dropPrimary())
             .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
             .onClick(() => {
               this.markReminderTaken();
@@ -3831,7 +3753,6 @@ struct Index {
             .fontColor(AppGlass.ON_DARK)
             .borderRadius(AppGlass.CONTROL_RADIUS)
             .backgroundColor(AppGlass.DIALOG_TINT)
-            .linearGradient(AppGlass.dropNeutral())
             .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
             .onClick(() => {
               this.dismissInAppReminder();
@@ -3843,7 +3764,6 @@ struct Index {
       .width('88%')
       .padding(18)
       .backgroundColor(AppGlass.DIALOG_DARK)
-      .linearGradient(AppGlass.dropDialog())
       .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
       .borderRadius(AppGlass.CARD_RADIUS)
       .shadow({ radius: 32, color: '#66000000', offsetX: 0, offsetY: 16 })
@@ -3885,7 +3805,6 @@ struct Index {
             .fontColor(AppGlass.ON_DARK)
             .borderRadius(AppGlass.CONTROL_RADIUS)
             .backgroundColor(AppGlass.DIALOG_TINT)
-            .linearGradient(AppGlass.dropNeutral())
             .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
             .onClick(() => {
               this.closeDeleteConfirm();
@@ -3898,7 +3817,6 @@ struct Index {
             .fontColor(AppGlass.ON_DARK_DANGER)
             .borderRadius(AppGlass.CONTROL_RADIUS)
             .backgroundColor(AppGlass.DIALOG_TINT_DANGER)
-            .linearGradient(AppGlass.dropDanger())
             .shadow({ radius: AppGlass.CONTROL_SHADOW_RADIUS, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: AppGlass.CONTROL_SHADOW_Y })
             .onClick(() => {
               this.confirmDelete();
@@ -3910,7 +3828,6 @@ struct Index {
       .width('86%')
       .padding(18)
       .backgroundColor(AppGlass.DIALOG_DARK)
-      .linearGradient(AppGlass.dropDialog())
       .border({ width: AppGlass.BORDER_WIDTH, color: AppGlass.EDGE_STRONG })
       .borderRadius(AppGlass.CARD_RADIUS)
       .shadow({ radius: 32, color: '#66000000', offsetX: 0, offsetY: 16 })

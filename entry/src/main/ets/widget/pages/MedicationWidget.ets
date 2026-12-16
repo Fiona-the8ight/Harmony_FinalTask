@@ -40,7 +40,6 @@ struct MedicationWidget {
         .justifyContent(FlexAlign.Center)
         .alignItems(VerticalAlign.Center)
         .backgroundColor(AppGlass.TINT_PRIMARY)
-        .linearGradient(AppGlass.dropPrimary())
         .borderRadius(19)
         .shadow({ radius: 12, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: 5 })
       }
@@ -64,7 +63,6 @@ struct MedicationWidget {
         .justifyContent(FlexAlign.Center)
         .alignItems(VerticalAlign.Center)
         .backgroundColor(AppGlass.TINT)
-        .linearGradient(AppGlass.dropNeutral())
         .borderRadius(19)
         .shadow({ radius: 12, color: AppGlass.CONTROL_SHADOW_COLOR, offsetX: 0, offsetY: 5 })
       }
