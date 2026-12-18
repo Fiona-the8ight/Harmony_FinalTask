@@ -30,19 +30,18 @@
 
 ## 快速运行
 
-本机 DevEco Studio 位于 `D:\deveco_studio_app\DevEco Studio`，模拟器镜像与实例在 `D:\deveco_studio_app\emulator_data`。
+在项目根目录（包含 `README.md` 的目录）打开 PowerShell。以下命令假设 DevEco Studio 安装在 `D:\deveco_studio_app\DevEco Studio`。如果安装位置不同，请同步调整下方的 `$hdc` 和 `scripts/build-debug.cmd` 中的 `DEVECO_HOME`。
 
 ```powershell
 # 1. 编译（脚本内已配置 SDK、Node、JBR 与 restool 所需的 DLL 搜索路径）
 cmd /d /c "scripts\build-debug.cmd assembleHap --mode module -p product=default -p buildMode=debug --no-daemon"
 
 # 2. 安装到已启动的模拟器或已授权调试设备（优先使用 dist 中的最终签名包）
-& 'D:\deveco_studio_app\DevEco Studio\sdk\default\openharmony\toolchains\hdc.exe' install -r `
-  'C:\Users\27883\Desktop\Harmony_FinalTask\dist\yaojiankang-1.0.0-debug-signed.hap'
+$hdc = 'D:\deveco_studio_app\DevEco Studio\sdk\default\openharmony\toolchains\hdc.exe'
+& $hdc install -r '.\dist\yaojiankang-1.0.0-debug-signed.hap'
 
 # 3. 启动
-& 'D:\deveco_studio_app\DevEco Studio\sdk\default\openharmony\toolchains\hdc.exe' shell `
-  "aa start -a EntryAbility -b com.example.biecuocuo"
+& $hdc shell "aa start -a EntryAbility -b com.example.biecuocuo"
 ```
 
 构建后原始产物位于 `entry/build/default/outputs/default/`。本机存在 DevEco 自动生成的 `.sign/sign-config.json5` 时，Hvigor 自动执行 `SignHap` 并生成 `entry-default-signed.hap`；没有本机签名材料时只能得到未签名调试包。也可以用 DevEco Studio 打开工程根目录，点击 Run 启动到模拟器（`BieCuoCuoPhone`，HarmonyOS 7.0.0(26.0.1)，Mate 90 Pro）。
